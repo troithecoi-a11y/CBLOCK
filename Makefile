@@ -20,7 +20,7 @@ TARGET    := $(BUILD_DIR)/cblock
 SRCS := $(wildcard src/*.c src/*/*.c)
 OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 
-.PHONY: all run test clean debug release
+.PHONY: all run test clean debug release padprobe
 
 all: $(TARGET)
 
@@ -58,3 +58,7 @@ run: $(TARGET)
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+padprobe: tools/padprobe_mac.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $(BUILD_DIR)/padprobe tools/padprobe_mac.c -framework IOKit -framework CoreFoundation
