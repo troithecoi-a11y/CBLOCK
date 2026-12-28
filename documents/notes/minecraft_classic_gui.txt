@@ -1,0 +1,35 @@
+What made the Minecraft Classic GUI distinct and easy to understand
+
+Classic was the 2009 creative building version of Minecraft. Its interface was very stripped back.
+
+Very little on screen
+During play there was mainly a crosshair and a row of blocks at the bottom. Building had no health or hunger to track, so nothing competed with the world.
+
+One job per element
+The crosshair showed where you were aiming. The hotbar showed what you could place and which block was selected. An early block preview in the top right corner was removed once the hotbar arrived in version 0.0.19a, since the hotbar already showed it.
+
+Pictures instead of words
+Blocks were shown as small images of themselves, so you could pick one by sight without reading or learning icons.
+
+A simple block menu
+All blocks fit on one screen in a plain grid, with no scrolling, pages or categories. Choosing a block put it straight into use.
+
+Plain, consistent menus
+Menus used large grey rectangular buttons with short labels in a blocky pixel font, over a darkened or tiled background. The highlighted button was easy to spot.
+
+A look that matched the game
+The square shapes, pixel lettering and block pictures looked like part of the same world.
+
+Ideas for CBLOCK
+Keep the play screen to the crosshair and hotbar.
+Show a button prompt only where the player has to choose something.
+Keep labels short and use the same button for the same action on every screen.
+Leave technical details (memory use, triangle counts) to the debug view.
+
+About these notes
+This was light research from search result summaries. The version history and the single screen block menu come from the Minecraft Wiki results. The description of buttons, font and background is from general knowledge and was not confirmed by the search. The reasons why it was easy to understand are interpretation.
+
+https://minecraft.fandom.com/wiki/Heads-up_display
+https://minecraft.wiki/w/Java_Edition_removed_features
+https://minecraft.wiki/w/User:Txt/Inventory_and_Item_History
+https://minecraft.wiki/w/Java_Edition_guides%2FClassic_releases

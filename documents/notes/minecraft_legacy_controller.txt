@@ -1,0 +1,33 @@
+How Minecraft Legacy Console Edition made controller use intuitive and uncomplicated
+
+Legacy Console Edition was the version of Minecraft built for consoles, designed around a controller.
+
+Buttons had consistent jobs
+Left stick moved and right stick looked. Cross (A) jumped, the right trigger mined and attacked, and the left trigger used the held item. Shoulder buttons changed the hotbar item. Triangle (Y) opened the inventory and Square (X) opened crafting.
+
+Shoulder buttons meant "move along"
+They stepped through the hotbar during play and through the tabs at the top of the crafting menu, so one habit worked in both places.
+
+Crafting was choosing, not arranging
+You picked a tab, moved to an item and pressed one button to make it. There was no need to lay ingredients out in a grid. The grid method was still available as a setting called Classic Crafting.
+
+Shortcuts replaced dragging
+In the inventory, one button picked up or placed a whole stack and another handled half a stack or a single item. A further button sent armor, or furnace ingredients and fuel, straight to the right slot.
+
+Help was always close
+A How to Play guide with button pictures could be opened from the title screen or the pause menu.
+
+Players learned by doing
+A tutorial world taught controls, menus, crafting, smelting and building. New players stayed in a starting area until they finished the basic tutorial or skipped it.
+
+Ideas for CBLOCK
+Give each button the same job on every screen.
+Keep using L1 and R1 for moving along the hotbar and between block pages.
+Let one press do the whole action, such as picking a block and returning to play.
+Put a short controls screen in the pause menu.
+
+About these notes
+This was light research. The controls, crafting, inventory and tutorial details come from a mirror of the Minecraft Wiki, mainly its How to Play page. The sources did not describe the button prompts shown on screen during play or the creative block menu, so neither is covered. The explanations of why this felt simple, and the ideas for CBLOCK, are interpretation.
+
+https://wiki.ronlab.site/content/minecraftwiki_en_all_maxi_2025-11/How_to_Play/Legacy_Console_Edition
+https://wiki.ronlab.site/content/minecraftwiki_en_all_maxi_2025-11/Tutorial_world

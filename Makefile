@@ -1,0 +1,60 @@
+CC      := cc
+UNAME_S := $(shell uname -s)
+
+SDL_CFLAGS := $(patsubst -I%,-isystem %,$(shell sdl2-config --cflags))
+SDL_LIBS   := $(shell sdl2-config --libs)
+
+ifeq ($(UNAME_S),Darwin)
+    GL_LIBS := -framework OpenGL
+else
+    GL_LIBS := -lGL
+endif
+
+CFLAGS  := -std=c89 -pedantic -Wall -Wextra -Iinclude -Ithird_party $(SDL_CFLAGS)
+LDFLAGS := -lm -lz $(SDL_LIBS) $(GL_LIBS)
+
+BUILD_DIR := build
+OBJ_DIR   := $(BUILD_DIR)/obj
+TARGET    := $(BUILD_DIR)/cblock
+
+SRCS := $(wildcard src/*.c src/*/*.c)
+OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
+
+.PHONY: all run test clean debug release
+
+all: $(TARGET)
+
+TEST_TARGET := $(BUILD_DIR)/cblock_tests
+TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c \
+               src/gfx/mesh.c src/gfx/mesher.c src/gfx/texture.c \
+               src/world/block.c src/world/chunk.c src/world/raycast.c \
+               src/world/save.c src/world/world.c src/world/worldgen.c \
+               src/world/slot.c src/core/time.c \
+               src/ui/menu.c src/ui/flow.c src/platform/input.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c
+
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+$(TEST_TARGET): $(TEST_SRCS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -o $@ $(TEST_SRCS) $(LDFLAGS)
+
+debug: CFLAGS += -g -O0 -DCB_DEBUG
+debug: $(TARGET)
+
+release: CFLAGS += -O2 -DNDEBUG
+release: $(TARGET)
+
+$(TARGET): $(OBJS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDFLAGS)
+
+$(OBJ_DIR)/%.o: src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+run: $(TARGET)
+	./$(TARGET)
+
+clean:
+	rm -rf $(BUILD_DIR)

@@ -1,0 +1,9 @@
+build/
+*.o
+*.d
+*.a
+*.so
+*.dylib
+*.cblk
+*.cblk.tmp
+.DS_Store
