@@ -1,0 +1,73 @@
+Making the CBLOCK engine perform better
+28 December 2026
+
+Short version
+
+The game is not slow on the Mac it was measured on: a frame takes about 1 ms in play. The waits you can feel are world creation and loading, and weaker machines (such as the Linux computer) have not been measured at all. The first three items below are cheap and worth doing. The rest only pay off with a bigger world or slower hardware.
+
+What was measured
+
+Apple silicon Mac, window drawn at 1600 x 1200, VSync off. CPU times are averages over ten worlds.
+
+Task                              No optimization   -O2       -O3
+Generate a world                  37 ms             7 ms      7 ms
+Build all 64 chunk meshes         39 ms             12 ms     11 ms
+Rebuild after editing a corner    1.9 ms            0.6 ms    0.5 ms
+Save                              2.8 ms            1.2 ms    1.2 ms
+Load                              6.5 ms            2.2 ms    2.3 ms
+
+A world is about 510,000 solid vertices (170,000 triangles) and 14,000 see-through ones, 12 MB of graphics memory.
+
+Screen            Frames per second   HUD draw calls per frame
+Playing           946                 99
+Playing, debug    923                 200
+Pause menu        1470                373
+Title             1433                325
+Settings          1449                315
+
+Building with -O2 did not raise the frame rate, so drawing is not limited by the game's own C code on this machine.
+
+What the engine already does well
+
+Hidden faces between blocks are not drawn. Chunks outside the view are skipped. Only changed chunks are rebuilt. See-through chunks are drawn far to near.
+
+What to do, in order of value for effort
+
+1. Turn on optimization in the normal build.
+Plain "make" passes no -O flag, so everything runs unoptimized ("make release" does optimize, but "make run" does not use it). Adding -O2 makes world creation about five times faster and meshing and loading about three times faster. It is a one line change in the Makefile. Keep "make debug" unoptimized.
+
+2. Stop building faces nobody can see.
+The mesher treats everything below the world as air, so it builds the underside of the whole bedrock floor: 128 x 128 faces, 98,000 vertices, about 19 percent of the world. Treating "below the world" as solid removes them. The outer side walls face away from the player and could go the same way if the player can never leave the map.
+
+3. Draw the HUD in one batch.
+Every rectangle and letter is uploaded and drawn on its own, up to 373 draw calls for one menu screen. Collecting the quads and drawing them when the texture or a setting changes would bring this to a handful. Slower graphics drivers gain the most.
+
+4. Make vertices smaller.
+A vertex is 24 bytes: position, texture position and light, all as floats. Block corners fit in small whole numbers, so 8 to 12 bytes is enough. Using an index buffer, four vertices per face instead of six, saves another third. Together this is roughly 12 MB down to 3 MB. It needs changes to the mesher and the world shaders.
+
+5. Look up shader settings once.
+Each time a shader value is set, its location is looked up by name again. Storing the locations when the shader loads is a small change.
+
+6. Draw solid chunks near to far.
+This lets the graphics card skip pixels hidden behind closer blocks. The sorting code for see-through chunks can be reused.
+
+7. Merge neighbouring faces (greedy meshing).
+Flat ground becomes a few large rectangles instead of thousands of small ones. It is the biggest reduction in triangles, but the most work here: the texture atlas cannot repeat a tile across a large face without shader changes, and faces with different light cannot be merged.
+
+8. Build chunks and worlds on a second thread.
+Worth it only if worlds grow or chunks start loading while the player walks. At today's size item 1 removes most of the wait. It adds locking, so it should come last.
+
+How to check a change helped
+
+Use the debug overlay for frame rate and triangle count, with VSync off. For loading and meshing, time the call before and after. Run "make check" afterwards: it catches leaks and bad memory access that a faster mesher could introduce.
+
+Further reading
+
+Buffer streaming and why buffers are replaced rather than overwritten:
+https://www.opengl.org/wiki/Buffer_Object_Streaming
+
+A small 2D batch renderer:
+https://jasonliang.js.org/batch-renderer.html
+
+A fast greedy mesher with packed vertices (a hobby project, its timings are its own):
+https://github.com/cgerikj/binary-greedy-meshing

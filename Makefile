@@ -26,13 +26,13 @@ TARGET    := $(BUILD_DIR)/cblock
 SRCS := $(wildcard src/*.c src/*/*.c src/platform/$(PLATFORM)/*.c)
 OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 
-.PHONY: all run test clean debug release padprobe
+.PHONY: all run test clean debug release padprobe sanitize memcheck exitcheck check
 
 all: $(TARGET)
 
 TEST_TARGET := $(BUILD_DIR)/cblock_tests
-TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c src/core/inflate.c \
-               src/gfx/mesh.c src/gfx/mesher.c src/gfx/texture.c \
+TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c src/core/inflate.c src/core/exit_code.c \
+               tests/stub_mesh.c src/gfx/mesher.c src/gfx/texture.c \
                src/world/block.c src/world/chunk.c src/world/raycast.c \
                src/world/save.c src/world/world.c src/world/worldgen.c \
                src/world/slot.c src/core/time.c \
@@ -44,6 +44,32 @@ test: $(TEST_TARGET)
 $(TEST_TARGET): $(TEST_SRCS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -o $@ $(TEST_SRCS) $(LDFLAGS)
+
+# The tests again, stopping at the first bad memory access or undefined
+# behaviour. On Linux this also reports leaks
+SAN_TARGET := $(BUILD_DIR)/cblock_tests_san
+
+sanitize:
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Wno-deprecated-declarations -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	    -o $(SAN_TARGET) $(TEST_SRCS) $(LDFLAGS)
+	./$(SAN_TARGET)
+
+# Fails if the tests finish with memory still allocated and unreachable
+ifeq ($(UNAME_S),Darwin)
+memcheck: $(TEST_TARGET)
+	MallocStackLogging=1 leaks --quiet --atExit -- ./$(TEST_TARGET)
+else
+memcheck: sanitize
+endif
+
+# Starting from the wrong folder must end with its own exit code (20)
+exitcheck: $(TARGET)
+	@cd $(BUILD_DIR) && ./cblock; code=$$?; \
+	    if [ $$code -ne 20 ]; then echo "exitcheck: got $$code, wanted 20"; exit 1; fi; \
+	    echo "exitcheck: missing files give 20"
+
+check: test sanitize memcheck exitcheck
 
 debug: CFLAGS += -g -O0 -DCB_DEBUG
 debug: $(TARGET)

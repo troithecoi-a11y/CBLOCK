@@ -173,11 +173,31 @@ The frame rate is uncapped by default. Turn **VSync** on under **Settings** to m
 | `make` | Build `build/cblock` |
 | `make run` | Build and run |
 | `make test` | Build and run the unit tests |
+| `make check` | Run all the checks below, plus the unit tests |
+| `make sanitize` | Run the tests while watching for bad memory access and undefined behaviour |
+| `make memcheck` | Run the tests and fail on leaked memory |
+| `make exitcheck` | Check that starting in the wrong folder gives exit code 20 |
 | `make debug` | Build with `-g -O0 -DCB_DEBUG` |
 | `make release` | Build with `-O2 -DNDEBUG` |
 | `make clean` | Remove the `build` folder |
 
 The Makefile does not track header files, and does not notice changed compiler flags. Run `make clean` after editing a header, or before switching between normal, debug and release builds.
+
+### Exit codes
+
+When the game stops because of a problem, the last line in the terminal gives the code and what to try. `make run` also shows it, as `Error 20` and so on.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Finished normally |
+| 10 | No window could be opened |
+| 11 | OpenGL 3.3 is not available |
+| 20 | Game files are missing, usually because it was started outside the CBLOCK folder |
+| 21 | A shader or picture would not load |
+| 30 | Out of memory |
+| 40 | The world could not be saved on the way out |
+
+A crash shows as 128 plus the signal number, such as 139 for a memory fault. Run `make sanitize` to look for the cause. A missing sound device is not an error: the game runs silently.
 
 ### Code rules
 

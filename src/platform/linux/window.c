@@ -10,6 +10,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
+#include "core/exit_code.h"
 #include "core/log.h"
 #include "core/time.h"
 #include "platform/input.h"
@@ -39,6 +40,7 @@ struct cb_window {
 };
 
 static cb_bool g_context_failed = CB_FALSE;
+static int g_error = CB_EXIT_OK;
 
 /* Xlib ends the program on an error unless one of these is installed */
 static int cb_context_error(Display *dpy, XErrorEvent *ev)
@@ -127,6 +129,11 @@ cb_bool cb_window_vsync(const cb_window *win)
     return win ? win->vsync : CB_FALSE;
 }
 
+int cb_window_error(void)
+{
+    return g_error;
+}
+
 cb_window *cb_window_init(const cb_window_config *cfg)
 {
     static const int wanted[] = {
@@ -157,6 +164,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     win = (cb_window *)calloc(1, sizeof(cb_window));
     if (!win) {
         cb_log_error("Failed to allocate cb_window");
+        g_error = CB_EXIT_NO_MEMORY;
         return NULL;
     }
     win->width  = (cfg && cfg->width > 0) ? cfg->width : 854;
@@ -165,6 +173,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     win->dpy = XOpenDisplay(NULL);
     if (!win->dpy) {
         cb_log_error("Cannot reach the X server (is DISPLAY set?)");
+        g_error = CB_EXIT_NO_DISPLAY;
         free(win);
         return NULL;
     }
@@ -197,6 +206,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     }
     if (!visual) {
         cb_log_error("No suitable OpenGL visual");
+        g_error = CB_EXIT_NO_OPENGL;
         if (configs) {
             XFree(configs);
         }
@@ -236,6 +246,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
 
     if (!cb_window_make_context(win, config) || !cb_gl_load()) {
         cb_log_error("Could not start OpenGL 3.3");
+        g_error = CB_EXIT_NO_OPENGL;
         XFree(configs);
         cb_window_shutdown(win);
         return NULL;

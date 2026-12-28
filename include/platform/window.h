@@ -19,6 +19,8 @@ cb_window *cb_window_init(const cb_window_config *cfg);
 void       cb_window_poll(cb_window *win);
 void       cb_window_swap(cb_window *win);
 void       cb_window_shutdown(cb_window *win);
+/* The exit code (core/exit_code.h) for why cb_window_init returned NULL. */
+int        cb_window_error(void);
 
 cb_bool    cb_window_should_close(const cb_window *win);
 void       cb_window_request_close(cb_window *win);

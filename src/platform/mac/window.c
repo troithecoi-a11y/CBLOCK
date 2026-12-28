@@ -15,6 +15,7 @@
 #include <objc/runtime.h>
 #include <unistd.h>
 
+#include "core/exit_code.h"
 #include "core/log.h"
 #include "platform/input.h"
 #include "platform/quit.h"
@@ -56,6 +57,7 @@ struct cb_window {
 
 /* The delegate's methods have no other way to reach the window */
 static cb_window *g_window = NULL;
+static int g_error = CB_EXIT_OK;
 
 static id cb_class(const char *name)
 {
@@ -305,6 +307,11 @@ static cb_bool cb_window_make_context(cb_window *win)
     return CB_TRUE;
 }
 
+int cb_window_error(void)
+{
+    return g_error;
+}
+
 cb_window *cb_window_init(const cb_window_config *cfg)
 {
     cb_window *win;
@@ -316,6 +323,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     win = (cb_window *)calloc(1, sizeof(cb_window));
     if (!win) {
         cb_log_error("Failed to allocate cb_window");
+        g_error = CB_EXIT_NO_MEMORY;
         return NULL;
     }
     pthread_mutex_init(&win->lock, NULL);
@@ -341,6 +349,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
         rect, CB_STYLE_MASK, CB_BUFFERED, (BOOL)0);
     if (!win->handle) {
         cb_log_error("Could not create the window");
+        g_error = CB_EXIT_NO_DISPLAY;
         cb_window_shutdown(win);
         cb_msg(pool, "drain");
         return NULL;
@@ -354,6 +363,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
 
     if (!cb_window_make_context(win)) {
         cb_log_error("Could not start OpenGL 3.3");
+        g_error = CB_EXIT_NO_OPENGL;
         cb_window_shutdown(win);
         cb_msg(pool, "drain");
         return NULL;
@@ -444,12 +454,18 @@ void cb_window_poll(cb_window *win)
 
 void cb_window_swap(cb_window *win)
 {
-    if (win && win->context) {
-        if (win->vsync) {
-            cb_window_wait_refresh(win);
-        }
-        cb_msg(win->context, "flushBuffer");
+    id pool;
+
+    if (!win || !win->context) {
+        return;
     }
+    if (win->vsync) {
+        cb_window_wait_refresh(win);
+    }
+    /* flushBuffer makes temporary objects, which need a pool to be freed in */
+    pool = cb_new("NSAutoreleasePool");
+    cb_msg(win->context, "flushBuffer");
+    cb_msg(pool, "drain");
 }
 
 void cb_window_shutdown(cb_window *win)

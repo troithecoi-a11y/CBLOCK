@@ -6,11 +6,14 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <signal.h>
 #include <string.h>
 #include <sys/resource.h>
 
+#include "core/exit_code.h"
 #include "core/fixed.h"
+#include "gfx/mesh.h"
+#include "gfx/texture.h"
+#include "stub_mesh.h"
 #include "core/inflate.h"
 #include "core/math.h"
 #include "core/time.h"
@@ -1104,6 +1107,233 @@ static void test_quit_signals(void)
     CHECK(cb_quit_requested());
 }
 
+static void test_exit_codes(void)
+{
+    static const int codes[] = {
+        CB_EXIT_OK, CB_EXIT_NO_DISPLAY, CB_EXIT_NO_OPENGL,
+        CB_EXIT_MISSING_FILES, CB_EXIT_BAD_GRAPHICS, CB_EXIT_NO_MEMORY,
+        CB_EXIT_SAVE_FAILED
+    };
+    const char *present[2];
+    const char *absent[2];
+    const size_t n = sizeof(codes) / sizeof(codes[0]);
+    size_t i;
+    size_t j;
+
+    for (i = 0U; i < n; ++i) {
+        /* 1 means a checking tool failed; 126 and up belong to the shell */
+        CHECK(codes[i] == 0 || (codes[i] > 1 && codes[i] < 126));
+        CHECK(strcmp(cb_exit_text(codes[i]), cb_exit_text(99)) != 0);
+        for (j = i + 1U; j < n; ++j) {
+            CHECK(codes[i] != codes[j]);
+            CHECK(strcmp(cb_exit_text(codes[i]), cb_exit_text(codes[j])) != 0);
+        }
+    }
+
+    present[0] = "assets/textures/atlas.png";
+    present[1] = "assets/shaders/world.vert";
+    absent[0]  = "assets/textures/atlas.png";
+    absent[1]  = "assets/no_such_file";
+    CHECK(cb_first_missing_file(present, 2) == NULL);
+    CHECK(cb_first_missing_file(absent, 2) == absent[1]);
+}
+
+static void put_le32(u8 *at, u32 v)
+{
+    at[0] = (u8)v;
+    at[1] = (u8)(v >> 8);
+    at[2] = (u8)(v >> 16);
+    at[3] = (u8)(v >> 24);
+}
+
+static size_t read_whole(const char *path, u8 *buf, size_t cap)
+{
+    FILE *fp = fopen(path, "rb");
+    size_t n = 0U;
+
+    if (fp) {
+        n = fread(buf, 1U, cap, fp);
+        fclose(fp);
+    }
+    return n;
+}
+
+static void write_whole(const char *path, const u8 *buf, size_t n)
+{
+    FILE *fp = fopen(path, "wb");
+
+    if (fp) {
+        CHECK(fwrite(buf, 1U, n, fp) == n);
+        fclose(fp);
+    }
+}
+
+/* A save that is cut short or altered must never crash the loader, and one
+ * that is refused must leave the world as it was. */
+static void test_damaged_saves(void)
+{
+    const char *path = "/tmp/cblock_damaged_test.cblk";
+    static u8 good[4 * 1024 * 1024];
+    static u8 bad[4 * 1024 * 1024];
+    cb_world world;
+    cb_vec3 spawn;
+    size_t size;
+    int i;
+
+    CHECK(cb_world_init(&world, 7U));
+    cb_worldgen_generate(&world);
+    CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), path));
+    size = read_whole(path, good, sizeof(good));
+    CHECK(size > 36U && size < sizeof(good));
+    world.chunks[0].blocks[0] = (u8)CB_BLOCK_BRICK;
+
+    /* Dimensions whose chunk count wraps around to nothing */
+    memcpy(bad, good, size);
+    put_le32(bad + 12, 0x00100000U);
+    put_le32(bad + 20, 0x00100000U);
+    write_whole(path, bad, size);
+    CHECK(!cb_world_load(&world, &spawn, path));
+    CHECK(world.chunks[0].blocks[0] == (u8)CB_BLOCK_BRICK);
+
+    /* A spawn point that is not a number */
+    memcpy(bad, good, size);
+    put_le32(bad + 24, 0x7FC00000U);
+    write_whole(path, bad, size);
+    CHECK(!cb_world_load(&world, &spawn, path));
+    CHECK(world.chunks[0].blocks[0] == (u8)CB_BLOCK_BRICK);
+
+    for (i = 0; i < 100; ++i) {
+        size_t at = ((size_t)i * 7919U) % size;
+
+        memcpy(bad, good, size);
+        bad[(i & 1) ? (at % 36U) : at] ^= (u8)(1U << (i % 8));
+        write_whole(path, bad, (i % 3 == 0) ? at : size);
+        if (cb_world_load(&world, &spawn, path)) {
+            CHECK(spawn.x == spawn.x && spawn.y == spawn.y);
+        }
+    }
+    cb_world_destroy(&world);
+    remove(path);
+}
+
+static void put_be32(u8 *at, u32 v)
+{
+    at[0] = (u8)(v >> 24);
+    at[1] = (u8)(v >> 16);
+    at[2] = (u8)(v >> 8);
+    at[3] = (u8)v;
+}
+
+/* A well formed RGBA picture one row high, stored without compression. */
+static size_t make_png(u8 *out, u32 width)
+{
+    static const u8 signature[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    u32 raw = width * 4U + 1U;
+    u32 a = 1U;
+    u32 b = 0U;
+    u32 i;
+    u8 *p = out;
+
+    memcpy(p, signature, 8U);
+    p += 8;
+    put_be32(p, 13U);
+    memcpy(p + 4, "IHDR", 4U);
+    put_be32(p + 8, width);
+    put_be32(p + 12, 1U);
+    p[16] = 8; p[17] = 6; p[18] = 0; p[19] = 0; p[20] = 0;
+    put_be32(p + 21, 0U); /* checksums of chunks are not read */
+    p += 25;
+    put_be32(p, raw + 11U);
+    memcpy(p + 4, "IDAT", 4U);
+    p += 8;
+    p[0] = 0x78; p[1] = 0x01; p[2] = 0x01;
+    p[3] = (u8)raw; p[4] = (u8)(raw >> 8);
+    p[5] = (u8)~raw; p[6] = (u8)(~raw >> 8);
+    p += 7;
+    for (i = 0U; i < raw; ++i) {
+        p[i] = 0;
+        a = (a + p[i]) % 65521U;
+        b = (b + a) % 65521U;
+    }
+    p += raw;
+    put_be32(p, (b << 16) | a);
+    put_be32(p + 4, 0U);
+    p += 8;
+    put_be32(p, 0U);
+    memcpy(p + 4, "IEND", 4U);
+    put_be32(p + 8, 0U);
+    return (size_t)(p + 12 - out);
+}
+
+static void test_damaged_pngs(void)
+{
+    static u8 good[65536];
+    static u8 bad[65536];
+    u8 *rgba;
+    s32 w;
+    s32 h;
+    size_t size;
+    size_t cut;
+    int i;
+
+    size = make_png(good, 16U);
+    rgba = NULL;
+    CHECK(cb_png_decode(good, size, &w, &h, &rgba));
+    CHECK(w == 16 && h == 1);
+    free(rgba);
+
+    size = make_png(good, 5000U); /* far larger than any picture the game has */
+    rgba = NULL;
+    CHECK(!cb_png_decode(good, size, &w, &h, &rgba));
+
+    size = read_whole("assets/textures/atlas.png", good, sizeof(good));
+    CHECK(size > 0U && size < sizeof(good));
+    for (cut = 0U; cut < size; cut += 97U) {
+        u8 *exact = (u8 *)malloc(cut ? cut : 1U); /* so reads past it show */
+
+        memcpy(exact, good, cut);
+        rgba = NULL;
+        if (cb_png_decode(exact, cut, &w, &h, &rgba)) {
+            free(rgba);
+        }
+        free(exact);
+    }
+    for (i = 0; i < 500; ++i) {
+        memcpy(bad, good, size);
+        bad[((size_t)i * 131U) % size] ^= (u8)(1U << (i % 8));
+        rgba = NULL;
+        if (cb_png_decode(bad, size, &w, &h, &rgba)) {
+            free(rgba);
+        }
+    }
+}
+
+/* Make and throw away a world the way play does, so the leak checkers see
+ * every path, and count what is left on the graphics side. */
+static void test_nothing_left_behind(void)
+{
+    const char *path = "/tmp/cblock_leak_test.cblk";
+    int round;
+
+    CHECK(cb_stub_live_meshes() == 0);
+    for (round = 0; round < 3; ++round) {
+        cb_world world;
+        cb_vec3 spawn;
+
+        CHECK(cb_world_init(&world, 11U + (u32)round));
+        cb_worldgen_generate(&world);
+        CHECK(cb_world_rebuild_dirty(&world, 0U) == CB_WORLD_CHUNK_COUNT);
+        CHECK(cb_stub_live_meshes() > 0);
+        CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), path));
+        CHECK(cb_world_load(&world, &spawn, path));
+        cb_world_set_block(&world, 15, 40, 15, (u8)CB_BLOCK_GLASS);
+        cb_world_rebuild_dirty(&world, 0U);
+        cb_world_destroy(&world);
+        CHECK(cb_stub_live_meshes() == 0);
+    }
+    remove(path);
+}
+
 int main(void)
 {
     test_math();
@@ -1136,6 +1366,10 @@ int main(void)
     test_padmap_focus();
     test_quit_signals();
     test_new_world_seeds();
+    test_exit_codes();
+    test_damaged_saves();
+    test_damaged_pngs();
+    test_nothing_left_behind();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
     return (g_tests_failed == 0) ? 0 : 1;
