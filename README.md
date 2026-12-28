@@ -38,7 +38,7 @@ No third-party libraries. The game uses only the C library and what the system s
 
 | | macOS | Linux |
 | --- | --- | --- |
-| Status | Built and run on an Apple silicon Mac | Built and run on Ubuntu 24.04 with an AMD GPU |
+| Status | Built and run on an Apple silicon Mac | Built and run on Zorin OS 18 with an AMD GPU |
 | Window and drawing | Cocoa, OpenGL | X11, OpenGL (GLX) |
 | Sound | Audio Queue | ALSA |
 | Controller | IOKit HID | evdev |
@@ -50,7 +50,7 @@ On Linux, Wayland desktops run the game through XWayland. Windows is not support
 | System | Controller |
 | --- | --- |
 | macOS | PlayStation 3 pads that report as Sony's (vendor `054c`, product `0268`), including knockoffs |
-| Linux | Xbox-style pads using the `xpad` driver, such as the Hyperkin Duchess (connects, but the button layout is not yet checked) |
+| Linux | Xbox-style pads using the `xpad` driver, such as the Hyperkin Duchess (tested) |
 
 Other controllers are not recognised yet, or may have buttons swapped. On macOS, `make padprobe && ./build/padprobe` records how a controller reports its buttons, ready to add to [`src/platform/padmap.c`](src/platform/padmap.c).
 
