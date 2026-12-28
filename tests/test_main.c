@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
 #include <sys/resource.h>
 
@@ -19,6 +20,7 @@
 #include "platform/input.h"
 #include "platform/synth.h"
 #include "platform/padmap.h"
+#include "platform/quit.h"
 #include "ui/toast.h"
 #include "ui/card.h"
 #include "ui/picker.h"
@@ -1050,6 +1052,58 @@ static void test_padmap_mac(void)
     CHECK(only_button(&s, -1) && s.lx == 0.0f && s.ry == 0.0f);
 }
 
+static void test_padmap_focus(void)
+{
+    cb_pad_state s;
+    f32 lx;
+    f32 ly;
+
+    memset(&s, 0, sizeof(s));
+    cb_input_init();
+    cb_input_set_pad_connected(CB_TRUE);
+    s.button[CB_PAD_CROSS] = CB_TRUE;
+    s.lx = 1.0f;
+    cb_padmap_deliver(&s, CB_TRUE);
+    CHECK(cb_input_pad_down(CB_PAD_CROSS));
+
+    /* Another window takes focus: everything lets go, new presses ignored */
+    cb_input_begin_frame();
+    s.button[CB_PAD_CIRCLE] = CB_TRUE;
+    cb_padmap_deliver(&s, CB_FALSE);
+    cb_input_pad_left_stick(&lx, &ly);
+    CHECK(!cb_input_pad_down(CB_PAD_CROSS));
+    CHECK(!cb_input_pad_down(CB_PAD_CIRCLE));
+    CHECK(lx == 0.0f);
+
+    /* Focus returns: a held button does not fire until pressed again */
+    cb_input_begin_frame();
+    cb_padmap_deliver(&s, CB_TRUE);
+    cb_input_pad_left_stick(&lx, &ly);
+    CHECK(!cb_input_pad_pressed(CB_PAD_CIRCLE));
+    CHECK(!cb_input_pad_down(CB_PAD_CROSS));
+    CHECK(lx == 1.0f);
+    cb_input_begin_frame();
+    s.button[CB_PAD_CIRCLE] = CB_FALSE;
+    cb_padmap_deliver(&s, CB_TRUE);
+    cb_input_begin_frame();
+    s.button[CB_PAD_CIRCLE] = CB_TRUE;
+    cb_padmap_deliver(&s, CB_TRUE);
+    CHECK(cb_input_pad_pressed(CB_PAD_CIRCLE));
+    cb_input_init();
+}
+
+static void test_quit_signals(void)
+{
+    cb_quit_install();
+    CHECK(!cb_quit_requested());
+    raise(SIGINT); /* Ctrl+C */
+    CHECK(cb_quit_requested());
+    cb_quit_install();
+    CHECK(!cb_quit_requested());
+    raise(SIGTERM);
+    CHECK(cb_quit_requested());
+}
+
 int main(void)
 {
     test_math();
@@ -1079,6 +1133,8 @@ int main(void)
     test_synth();
     test_padmap();
     test_padmap_mac();
+    test_padmap_focus();
+    test_quit_signals();
     test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);

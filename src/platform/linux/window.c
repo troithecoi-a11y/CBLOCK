@@ -11,7 +11,9 @@
 #include <X11/Xutil.h>
 
 #include "core/log.h"
+#include "core/time.h"
 #include "platform/input.h"
+#include "platform/quit.h"
 #include "platform/window.h"
 
 #include "pad.h"
@@ -30,6 +32,8 @@ struct cb_window {
     cb_bool      vsync;
     cb_bool      mapped;
     cb_bool      hidden;
+    cb_bool      focused;
+    f64          next_awake; /* when to hold off the screensaver again */
     cb_resize_fn resize_fn;
     void        *resize_user_data;
 };
@@ -139,7 +143,9 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     cb_window *win;
     const char *title;
     GLXFBConfig *configs;
+    GLXFBConfig config;
     XVisualInfo *visual;
+    int i;
     XSetWindowAttributes swa;
     XSizeHints hints;
     int count;
@@ -166,8 +172,29 @@ cb_window *cb_window_init(const cb_window_config *cfg)
 
     count   = 0;
     configs = glXChooseFBConfig(win->dpy, screen, wanted, &count);
-    visual  = (configs && count > 0)
-                  ? glXGetVisualFromFBConfig(win->dpy, configs[0]) : NULL;
+    /* Prefer a visual as deep as the screen's: deeper ones are see-through */
+    config = NULL;
+    visual = NULL;
+    for (i = 0; configs && i < count; ++i) {
+        XVisualInfo *found;
+
+        found = glXGetVisualFromFBConfig(win->dpy, configs[i]);
+        if (!found) {
+            continue;
+        }
+        if (!visual || found->depth == DefaultDepth(win->dpy, screen)) {
+            if (visual) {
+                XFree(visual);
+            }
+            visual = found;
+            config = configs[i];
+            if (found->depth == DefaultDepth(win->dpy, screen)) {
+                break;
+            }
+        } else {
+            XFree(found);
+        }
+    }
     if (!visual) {
         cb_log_error("No suitable OpenGL visual");
         if (configs) {
@@ -181,14 +208,16 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     win->colormap = XCreateColormap(win->dpy, RootWindow(win->dpy, screen),
                                     visual->visual, AllocNone);
     memset(&swa, 0, sizeof(swa));
-    swa.colormap   = win->colormap;
-    swa.event_mask = StructureNotifyMask | PropertyChangeMask;
+    swa.colormap     = win->colormap;
+    swa.border_pixel = 0; /* required when the depth differs from the root's */
+    swa.event_mask   = StructureNotifyMask | PropertyChangeMask |
+                       FocusChangeMask;
     x = (DisplayWidth(win->dpy, screen) - (int)win->width) / 2;
     y = (DisplayHeight(win->dpy, screen) - (int)win->height) / 2;
     win->handle = XCreateWindow(win->dpy, RootWindow(win->dpy, screen), x, y,
                                 (unsigned)win->width, (unsigned)win->height, 0,
                                 visual->depth, InputOutput, visual->visual,
-                                CWColormap | CWEventMask, &swa);
+                                CWColormap | CWBorderPixel | CWEventMask, &swa);
     XFree(visual);
 
     memset(&hints, 0, sizeof(hints));
@@ -202,9 +231,10 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     win->wm_hidden = XInternAtom(win->dpy, "_NET_WM_STATE_HIDDEN", False);
     XSetWMProtocols(win->dpy, win->handle, &win->wm_delete, 1);
     XMapWindow(win->dpy, win->handle);
-    win->mapped = CB_TRUE;
+    win->mapped  = CB_TRUE;
+    win->focused = CB_TRUE; /* until told otherwise */
 
-    if (!cb_window_make_context(win, configs[0]) || !cb_gl_load()) {
+    if (!cb_window_make_context(win, config) || !cb_gl_load()) {
         cb_log_error("Could not start OpenGL 3.3");
         XFree(configs);
         cb_window_shutdown(win);
@@ -213,6 +243,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     XFree(configs);
 
     cb_window_set_vsync(win, (cfg && cfg->vsync) ? CB_TRUE : CB_FALSE);
+    cb_quit_install();
     cb_input_init();
     cb_pad_open();
     glViewport(0, 0, (GLsizei)win->width, (GLsizei)win->height);
@@ -263,6 +294,11 @@ void cb_window_poll(cb_window *win)
         if (ev.type == ClientMessage &&
             (Atom)ev.xclient.data.l[0] == win->wm_delete) {
             win->should_close = CB_TRUE;
+        } else if ((ev.type == FocusIn || ev.type == FocusOut) &&
+                   ev.xfocus.mode != NotifyGrab &&
+                   ev.xfocus.mode != NotifyUngrab &&
+                   ev.xfocus.detail != NotifyPointer) {
+            win->focused = (ev.type == FocusIn) ? CB_TRUE : CB_FALSE;
         } else if (ev.type == MapNotify) {
             win->mapped = CB_TRUE;
         } else if (ev.type == UnmapNotify) {
@@ -287,7 +323,15 @@ void cb_window_poll(cb_window *win)
         }
     }
 
-    cb_pad_poll();
+    /* Holds off the X screensaver. Wayland desktops do not see this */
+    if (cb_time_now() >= win->next_awake) {
+        XResetScreenSaver(win->dpy);
+        win->next_awake = cb_time_now() + 30.0;
+    }
+    if (cb_quit_requested()) {
+        win->should_close = CB_TRUE;
+    }
+    cb_pad_poll(win->focused);
 }
 
 void cb_window_swap(cb_window *win)

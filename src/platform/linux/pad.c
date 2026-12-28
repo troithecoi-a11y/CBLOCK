@@ -23,6 +23,7 @@ static cb_pad_state         g_state;
 static struct input_absinfo g_axis[CB_PAD_AXES];
 static f64                  g_next_scan = 0.0;
 static cb_bool              g_warned_access = CB_FALSE;
+static cb_bool              g_denied        = CB_FALSE;
 
 static void cb_pad_feed(u32 type, u32 code, s32 value)
 {
@@ -69,10 +70,8 @@ static cb_bool cb_pad_try(int index)
     sprintf(path, "/dev/input/event%d", index);
     fd = open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0) {
-        if (errno == EACCES && !g_warned_access) {
-            cb_log_warn("No permission to read %s. If the controller is not "
-                        "found, check who may read /dev/input.", path);
-            g_warned_access = CB_TRUE;
+        if (errno == EACCES) {
+            g_denied = CB_TRUE;
         }
         return CB_FALSE;
     }
@@ -105,6 +104,13 @@ cb_bool cb_pad_open(void)
     for (i = 0; i < CB_PAD_DEVICES && g_fd < 0; ++i) {
         cb_pad_try(i);
     }
+    /* Keyboards and mice are normally unreadable: only worth saying when no
+     * controller turned up */
+    if (g_fd < 0 && g_denied && !g_warned_access) {
+        cb_log_warn("No controller found, and some of /dev/input may not be "
+                    "read. If one is plugged in, check its permissions.");
+        g_warned_access = CB_TRUE;
+    }
     return (g_fd >= 0) ? CB_TRUE : CB_FALSE;
 }
 
@@ -118,7 +124,7 @@ void cb_pad_close(void)
     cb_input_set_pad_connected(CB_FALSE);
 }
 
-void cb_pad_poll(void)
+void cb_pad_poll(cb_bool focused)
 {
     struct input_event ev;
     long got;
@@ -147,5 +153,5 @@ void cb_pad_poll(void)
         cb_pad_close();
         return;
     }
-    cb_padmap_apply(&g_state);
+    cb_padmap_deliver(&g_state, focused);
 }

@@ -229,3 +229,4 @@ More detail is in [`documents/`](documents/), starting with the [roadmap](docume
 - The hotbar goes back to its starting blocks each time a world is loaded.
 - The game does not pause if the controller disconnects.
 - Water cannot be broken directly. Placing a solid block into it replaces it.
+- On Linux under Wayland, the screen may dim or lock during play, because controller input does not count as activity.

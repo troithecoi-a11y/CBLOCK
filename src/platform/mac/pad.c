@@ -162,14 +162,14 @@ cb_bool cb_pad_open(void)
     return g_device ? CB_TRUE : CB_FALSE;
 }
 
-void cb_pad_poll(void)
+void cb_pad_poll(cb_bool focused)
 {
     if (!g_manager) {
         return;
     }
     cb_pad_pump();
     if (g_device) {
-        cb_padmap_apply(&g_state);
+        cb_padmap_deliver(&g_state, focused);
     }
 }
 

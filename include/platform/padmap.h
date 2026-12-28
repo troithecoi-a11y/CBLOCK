@@ -50,5 +50,8 @@ void    cb_padmap_mac(cb_pad_state *s, const cb_mac_pad_model *m,
 
 /* Hand the state to the input module. */
 void    cb_padmap_apply(const cb_pad_state *s);
+/* The same, but while the window lacks focus everything reads as let go, and
+ * what is held when focus returns does not count until pressed again. */
+void    cb_padmap_deliver(const cb_pad_state *s, cb_bool focused);
 
 #endif /* CBLOCK_PLATFORM_PADMAP_H */

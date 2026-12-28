@@ -171,3 +171,19 @@ void cb_padmap_apply(const cb_pad_state *s)
     }
     cb_input_set_pad_sticks(s->lx, s->ly, s->rx, s->ry);
 }
+
+void cb_padmap_deliver(const cb_pad_state *s, cb_bool focused)
+{
+    static const cb_pad_state nothing; /* all zero */
+    static cb_bool was_focused = CB_TRUE;
+
+    if (!focused) {
+        cb_padmap_apply(&nothing);
+    } else {
+        cb_padmap_apply(s);
+        if (!was_focused) {
+            cb_input_pad_consume_held();
+        }
+    }
+    was_focused = focused;
+}

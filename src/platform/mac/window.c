@@ -10,12 +10,14 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreVideo/CoreVideo.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <unistd.h>
 
 #include "core/log.h"
 #include "platform/input.h"
+#include "platform/quit.h"
 #include "platform/window.h"
 
 #include "pad.h"
@@ -38,6 +40,7 @@ struct cb_window {
     pthread_cond_t   refreshed;
     unsigned long    refreshes;
     unsigned long    shown;   /* the refresh the last frame waited for */
+    IOPMAssertionID awake;    /* keeps the display on; 0 if not held */
     id           app;
     id           handle;
     id           view;
@@ -360,6 +363,15 @@ cb_window *cb_window_init(const cb_window_config *cfg)
 
     cb_window_set_vsync(win, (cfg && cfg->vsync) ? CB_TRUE : CB_FALSE);
     cb_drawable_size(win, &win->width, &win->height);
+    /* Playing with a controller does not count as using the computer, so ask
+     * for the display to stay on */
+    if (IOPMAssertionCreateWithName(
+            kIOPMAssertionTypePreventUserIdleDisplaySleep,
+            kIOPMAssertionLevelOn, CFSTR("CBLOCK is being played"),
+            &win->awake) != kIOReturnSuccess) {
+        win->awake = 0;
+    }
+    cb_quit_install();
     cb_input_init();
     cb_pad_open();
     glViewport(0, 0, (GLsizei)win->width, (GLsizei)win->height);
@@ -423,7 +435,10 @@ void cb_window_poll(cb_window *win)
         }
     }
 
-    cb_pad_poll();
+    if (cb_quit_requested()) {
+        win->should_close = CB_TRUE;
+    }
+    cb_pad_poll(cb_msg_is(win->handle, "isKeyWindow"));
     cb_msg(pool, "drain");
 }
 
@@ -443,6 +458,9 @@ void cb_window_shutdown(cb_window *win)
         return;
     }
     cb_pad_close();
+    if (win->awake) {
+        IOPMAssertionRelease(win->awake);
+    }
     cb_window_stop_link(win);
     pthread_mutex_destroy(&win->lock);
     pthread_cond_destroy(&win->refreshed);

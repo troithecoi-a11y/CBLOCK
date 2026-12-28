@@ -1,6 +1,10 @@
+#include <errno.h>
 #include <pthread.h>
 
+/* ALSA's headers use "inline", which strict C89 does not have */
+#define inline __inline__
 #include <alsa/asoundlib.h>
+#undef inline
 
 #include "core/log.h"
 #include "platform/audio.h"
@@ -15,25 +19,46 @@ static cb_bool         g_stop = CB_FALSE;
 static cb_synth        g_synth;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Keeps the device fed until asked to stop or the device is lost. */
+static cb_bool cb_audio_stopping(void)
+{
+    cb_bool stop;
+
+    pthread_mutex_lock(&g_lock);
+    stop = g_stop;
+    pthread_mutex_unlock(&g_lock);
+    return stop;
+}
+
+/* Keeps the device fed until asked to stop or the device is lost. The device
+ * is opened non-blocking so that one which stops taking sound cannot stop the
+ * game from quitting. */
 static void *cb_audio_run(void *unused)
 {
     s16 buffer[CB_AUDIO_FRAMES];
+    int done;
 
     (void)unused;
-    for (;;) {
-        cb_bool stop;
+    done = CB_AUDIO_FRAMES;
+    while (!cb_audio_stopping()) {
         snd_pcm_sframes_t n;
+        int ready;
 
-        pthread_mutex_lock(&g_lock);
-        stop = g_stop;
-        cb_synth_render(&g_synth, buffer, CB_AUDIO_FRAMES);
-        pthread_mutex_unlock(&g_lock);
-        if (stop) {
-            break;
+        if (done >= CB_AUDIO_FRAMES) {
+            pthread_mutex_lock(&g_lock);
+            cb_synth_render(&g_synth, buffer, CB_AUDIO_FRAMES);
+            pthread_mutex_unlock(&g_lock);
+            done = 0;
         }
-        n = snd_pcm_writei(g_pcm, buffer, CB_AUDIO_FRAMES);
-        if (n < 0 && snd_pcm_recover(g_pcm, (int)n, 1) < 0) {
+        ready = snd_pcm_wait(g_pcm, 100);
+        if (ready == 0) {
+            continue; /* no room yet */
+        }
+        n = (ready < 0) ? (snd_pcm_sframes_t)ready
+                        : snd_pcm_writei(g_pcm, buffer + done,
+                              (snd_pcm_uframes_t)(CB_AUDIO_FRAMES - done));
+        if (n >= 0) {
+            done += (int)n;
+        } else if (n != -EAGAIN && snd_pcm_recover(g_pcm, (int)n, 1) < 0) {
             cb_log_warn("Sound stopped: %s", snd_strerror((int)n));
             break;
         }
@@ -46,7 +71,8 @@ cb_bool cb_audio_init(void)
     int err;
 
     cb_synth_reset(&g_synth);
-    err = snd_pcm_open(&g_pcm, "default", SND_PCM_STREAM_PLAYBACK, 0);
+    err = snd_pcm_open(&g_pcm, "default", SND_PCM_STREAM_PLAYBACK,
+                       SND_PCM_NONBLOCK);
     if (err == 0) {
         err = snd_pcm_set_params(g_pcm, SND_PCM_FORMAT_S16,
                                  SND_PCM_ACCESS_RW_INTERLEAVED, 1U,
