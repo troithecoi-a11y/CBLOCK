@@ -11,7 +11,7 @@ else
 endif
 
 CFLAGS  := -std=c89 -pedantic -Wall -Wextra -Iinclude -Ithird_party $(SDL_CFLAGS)
-LDFLAGS := -lm -lz $(SDL_LIBS) $(GL_LIBS)
+LDFLAGS := -lm $(SDL_LIBS) $(GL_LIBS)
 
 BUILD_DIR := build
 OBJ_DIR   := $(BUILD_DIR)/obj
@@ -25,7 +25,7 @@ OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 all: $(TARGET)
 
 TEST_TARGET := $(BUILD_DIR)/cblock_tests
-TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c \
+TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c src/core/inflate.c \
                src/gfx/mesh.c src/gfx/mesher.c src/gfx/texture.c \
                src/world/block.c src/world/chunk.c src/world/raycast.c \
                src/world/save.c src/world/world.c src/world/worldgen.c \

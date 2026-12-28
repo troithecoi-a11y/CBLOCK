@@ -10,6 +10,7 @@
 #include <sys/resource.h>
 
 #include "core/fixed.h"
+#include "core/inflate.h"
 #include "core/math.h"
 #include "core/time.h"
 #include "core/types.h"
@@ -747,6 +748,132 @@ static void test_new_world_seeds(void)
     cb_world_destroy(&world);
 }
 
+static const u8 z_stored[] = {
+    0x78, 0x01, 0x01, 0x0C, 0x00, 0xF3, 0xFF, 0x73, 0x74, 0x6F, 0x72, 0x65,
+    0x64, 0x20, 0x62, 0x6C, 0x6F, 0x63, 0x6B, 0x1F, 0x80, 0x04, 0xBD
+};
+static const u8 z_fixed[] = {
+    0x78, 0x01, 0x4B, 0xCB, 0xAC, 0x48, 0x4D, 0x51, 0x48, 0x43, 0x22, 0x33,
+    0x4A, 0xD3, 0xD2, 0x72, 0x13, 0xF3, 0x00, 0x7A, 0x44, 0x09, 0x76
+};
+static const u8 z_dyn[] = {
+    0x78, 0xDA, 0x55, 0x91, 0x5B, 0x0A, 0xC3, 0x30, 0x0C, 0x04, 0xAF, 0xE2,
+    0xAB, 0x39, 0x0F, 0x4C, 0x68, 0x70, 0x83, 0x6D, 0xE8, 0xF5, 0x4B, 0x35,
+    0x09, 0x9E, 0xFE, 0x88, 0x30, 0x5A, 0x49, 0xEB, 0x4D, 0x39, 0x73, 0xEF,
+    0xA9, 0xB4, 0x5F, 0x5D, 0xDA, 0xB1, 0xBE, 0x52, 0x1F, 0xEF, 0xBA, 0xA7,
+    0xED, 0x68, 0x83, 0x52, 0x42, 0x01, 0xED, 0xB9, 0x6E, 0x16, 0x30, 0x41,
+    0x0D, 0x10, 0x02, 0xB5, 0xA4, 0xD5, 0xAC, 0x7B, 0xC2, 0xB8, 0xF8, 0xE4,
+    0xB1, 0xB7, 0x5B, 0x02, 0x89, 0x71, 0xB0, 0x40, 0x0C, 0x62, 0x6E, 0x9A,
+    0xD5, 0xCE, 0xEB, 0xCC, 0xF5, 0xF1, 0x86, 0x0C, 0x42, 0x85, 0xB0, 0x94,
+    0x4D, 0xB1, 0x79, 0xFA, 0xA7, 0x65, 0x31, 0xDF, 0xF0, 0x79, 0xD1, 0x46,
+    0x8B, 0xC2, 0xF4, 0x79, 0xA5, 0x70, 0x4B, 0x54, 0xED, 0x6A, 0xAE, 0xF5,
+    0x79, 0xBD, 0xCC, 0xF8, 0x2F, 0x28, 0xFD, 0x24, 0x7B, 0x56, 0x5E, 0x60,
+    0x05, 0x14, 0xF3, 0x5F, 0x87, 0xF2, 0xBD, 0x62
+};
+static const u8 z_empty[] = {
+    0x78, 0xDA, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01
+};
+static const char *const z_stored_text = "stored block";
+static const char *const z_fixed_text = "fixed fixed fixed huffman";
+static const char *const z_dyn_parts[] = {
+    "glass grass brick stone dirt dirt glass stone sand stone dir",
+    "t brick brick dirt sand dirt brick stone dirt sand stone bri",
+    "ck stone sand stone grass water brick grass dirt water grass",
+    " dirt sand glass dirt dirt stone sand plank brick glass plan",
+    "k plank glass water sand grass sand dirt water plank glass p",
+    "lank water dirt dirt brick grass glass grass plank brick sto",
+    "ne dirt glass glass glass plank plank dirt dirt water plank ",
+    "dirt stone water plank water brick glass stone plank glass g",
+    "rass dirt plank stone sand water",
+    NULL
+};
+
+static void check_inflates(const u8 *z, size_t n, const u8 *want, size_t len)
+{
+    u8 out[1024];
+    size_t got = 12345U;
+
+    CHECK(cb_inflate_zlib(z, n, out, sizeof(out), &got));
+    CHECK(got == len);
+    CHECK(got == len && memcmp(out, want, len) == 0);
+}
+
+static void test_inflate(void)
+{
+    u8 dyn[1024];
+    u8 out[1024];
+    u8 bad[sizeof(z_dyn)];
+    size_t dyn_len = 0U;
+    size_t got;
+    size_t i;
+    /* zlib header, then a block of type 3 */
+    static const u8 type3[] = { 0x78, 0x9C, 0x07, 0x00, 0x00, 0x00, 0x00, 0x01 };
+    /* fixed block: a match of length 3, distance 1, with nothing before it */
+    static const u8 far_back[] = { 0x78, 0x9C, 0x03, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01 };
+
+    for (i = 0U; z_dyn_parts[i]; ++i) {
+        memcpy(dyn + dyn_len, z_dyn_parts[i], strlen(z_dyn_parts[i]));
+        dyn_len += strlen(z_dyn_parts[i]);
+    }
+    check_inflates(z_stored, sizeof(z_stored), (const u8 *)z_stored_text, strlen(z_stored_text));
+    check_inflates(z_fixed, sizeof(z_fixed), (const u8 *)z_fixed_text, strlen(z_fixed_text));
+    check_inflates(z_dyn, sizeof(z_dyn), dyn, dyn_len);
+    check_inflates(z_empty, sizeof(z_empty), (const u8 *)"", 0U);
+
+    for (i = 0U; i < sizeof(z_dyn); ++i) {
+        CHECK(!cb_inflate_zlib(z_dyn, i, out, sizeof(out), &got));
+    }
+    memcpy(bad, z_dyn, sizeof(z_dyn));
+    bad[sizeof(z_dyn) - 1U] ^= 1U;
+    CHECK(!cb_inflate_zlib(bad, sizeof(bad), out, sizeof(out), &got));
+
+    out[dyn_len - 1U] = 0xA5U;
+    CHECK(!cb_inflate_zlib(z_dyn, sizeof(z_dyn), out, dyn_len - 1U, &got));
+    CHECK(out[dyn_len - 1U] == 0xA5U);
+
+    CHECK(!cb_inflate_zlib(type3, sizeof(type3), out, sizeof(out), &got));
+    CHECK(!cb_inflate_zlib(far_back, sizeof(far_back), out, sizeof(out), &got));
+}
+
+static void check_png(const char *path, size_t expect)
+{
+    static u8 file[20000];
+    static u8 idat[20000];
+    static u8 out[70000];
+    size_t n;
+    size_t pos;
+    size_t idat_len = 0U;
+    size_t got = 0U;
+    FILE *fp;
+
+    fp = fopen(path, "rb");
+    CHECK(fp != NULL);
+    if (!fp) {
+        return;
+    }
+    n = fread(file, 1U, sizeof(file), fp);
+    fclose(fp);
+    for (pos = 8U; pos + 12U <= n; ) {
+        size_t clen = ((size_t)file[pos] << 24) | ((size_t)file[pos + 1U] << 16) |
+                      ((size_t)file[pos + 2U] << 8) | (size_t)file[pos + 3U];
+
+        if (memcmp(file + pos + 4U, "IDAT", 4U) == 0) {
+            memcpy(idat + idat_len, file + pos + 8U, clen);
+            idat_len += clen;
+        }
+        pos += 12U + clen;
+    }
+    CHECK(cb_inflate_zlib(idat, idat_len, out, sizeof(out), &got));
+    CHECK(got == expect);
+}
+
+static void test_shipped_pngs(void)
+{
+    check_png("assets/textures/atlas.png", 65664U);
+    check_png("assets/textures/ps1_buttons.png", 8208U);
+    check_png("assets/fonts/font8x8.png", 24624U);
+}
+
 int main(void)
 {
     test_math();
@@ -771,6 +898,8 @@ int main(void)
     test_retro_levels();
     test_ui_margins();
     test_far_to_near();
+    test_inflate();
+    test_shipped_pngs();
     test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);

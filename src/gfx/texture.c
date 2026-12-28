@@ -1,9 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib.h>
 
 #include "cb_gl.h"
+#include "core/inflate.h"
 #include "core/log.h"
 #include "gfx/texture.h"
 
@@ -84,7 +84,8 @@ static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
     size_t idat_len;
     size_t bpp;
     size_t stride;
-    uLongf raw_len;
+    size_t raw_len;
+    size_t got;
     u8 *raw;
     u8 *rgba;
     u32 y;
@@ -148,15 +149,15 @@ static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
 
     bpp     = (color_type == 6U) ? 4U : 3U;
     stride  = (size_t)w * bpp;
-    raw_len = (uLongf)((size_t)h * (stride + 1U));
-    raw     = (u8 *)malloc((size_t)raw_len);
+    raw_len = (size_t)h * (stride + 1U);
+    raw     = (u8 *)malloc(raw_len);
     if (!raw) {
         free(idat);
         return CB_FALSE;
     }
 
-    if (uncompress(raw, &raw_len, idat, (uLong)idat_len) != Z_OK) {
-        cb_log_error("PNG zlib uncompress failed");
+    if (!cb_inflate_zlib(idat, idat_len, raw, raw_len, &got) || got != raw_len) {
+        cb_log_error("PNG image data is damaged");
         free(raw);
         free(idat);
         return CB_FALSE;
