@@ -1,0 +1,125 @@
+#include "platform/padmap.h"
+
+/* Linux input event types and codes, named here so this builds anywhere */
+#define CB_EV_KEY 1U
+#define CB_EV_ABS 3U
+
+#define CB_BTN_SOUTH  0x130U
+#define CB_BTN_EAST   0x131U
+#define CB_BTN_X      0x133U /* xpad: the left face button */
+#define CB_BTN_Y      0x134U /* xpad: the top face button */
+#define CB_BTN_TL     0x136U
+#define CB_BTN_TR     0x137U
+#define CB_BTN_SELECT 0x13AU
+#define CB_BTN_START  0x13BU
+
+#define CB_ABS_X     0x00U
+#define CB_ABS_Y     0x01U
+#define CB_ABS_Z     0x02U
+#define CB_ABS_RX    0x03U
+#define CB_ABS_RY    0x04U
+#define CB_ABS_RZ    0x05U
+#define CB_ABS_HAT0X 0x10U
+#define CB_ABS_HAT0Y 0x11U
+
+f32 cb_padmap_stick(s32 value, s32 min, s32 max)
+{
+    f32 v;
+
+    if (max <= min) {
+        return 0.0f;
+    }
+    v = 2.0f * ((f32)value - (f32)min) / ((f32)max - (f32)min) - 1.0f;
+    if (v > -CB_PAD_DEADZONE && v < CB_PAD_DEADZONE) {
+        return 0.0f;
+    }
+    if (v > 1.0f) {
+        return 1.0f;
+    }
+    return (v < -1.0f) ? -1.0f : v;
+}
+
+cb_bool cb_padmap_trigger(s32 value, s32 min, s32 max)
+{
+    if (max <= min) {
+        return CB_FALSE;
+    }
+    return (((f32)value - (f32)min) / ((f32)max - (f32)min) > CB_PAD_THRESHOLD)
+               ? CB_TRUE : CB_FALSE;
+}
+
+static void cb_padmap_hat(cb_pad_state *s, cb_pad_button low,
+                          cb_pad_button high, s32 value)
+{
+    s->button[low]  = (value < 0) ? CB_TRUE : CB_FALSE;
+    s->button[high] = (value > 0) ? CB_TRUE : CB_FALSE;
+}
+
+static void cb_padmap_xpad_key(cb_pad_state *s, u32 code, cb_bool down)
+{
+    cb_pad_button btn;
+
+    switch (code) {
+        case CB_BTN_SOUTH:  btn = CB_PAD_CROSS;    break;
+        case CB_BTN_EAST:   btn = CB_PAD_CIRCLE;   break;
+        case CB_BTN_X:      btn = CB_PAD_SQUARE;   break;
+        case CB_BTN_Y:      btn = CB_PAD_TRIANGLE; break;
+        case CB_BTN_TL:     btn = CB_PAD_L1;       break;
+        case CB_BTN_TR:     btn = CB_PAD_R1;       break;
+        case CB_BTN_SELECT: btn = CB_PAD_SELECT;   break;
+        case CB_BTN_START:  btn = CB_PAD_START;    break;
+        default:            return;
+    }
+    s->button[btn] = down;
+}
+
+void cb_padmap_xpad(cb_pad_state *s, u32 type, u32 code, s32 value,
+                    s32 min, s32 max)
+{
+    if (type == CB_EV_KEY) {
+        cb_padmap_xpad_key(s, code, value ? CB_TRUE : CB_FALSE);
+        return;
+    }
+    if (type != CB_EV_ABS) {
+        return;
+    }
+    switch (code) {
+        case CB_ABS_X:  s->lx = cb_padmap_stick(value, min, max); break;
+        case CB_ABS_Y:  s->ly = cb_padmap_stick(value, min, max); break;
+        case CB_ABS_RX: s->rx = cb_padmap_stick(value, min, max); break;
+        case CB_ABS_RY: s->ry = cb_padmap_stick(value, min, max); break;
+        case CB_ABS_Z:
+            s->button[CB_PAD_L2] = cb_padmap_trigger(value, min, max);
+            break;
+        case CB_ABS_RZ:
+            s->button[CB_PAD_R2] = cb_padmap_trigger(value, min, max);
+            break;
+        case CB_ABS_HAT0X:
+            cb_padmap_hat(s, CB_PAD_LEFT, CB_PAD_RIGHT, value);
+            break;
+        case CB_ABS_HAT0Y:
+            cb_padmap_hat(s, CB_PAD_UP, CB_PAD_DOWN, value);
+            break;
+        default:
+            break;
+    }
+}
+
+cb_bool cb_padmap_is_gamepad(const u8 *key_bits, size_t len)
+{
+    if (!key_bits || len <= CB_BTN_SOUTH / 8U) {
+        return CB_FALSE;
+    }
+    return (key_bits[CB_BTN_SOUTH / 8U] & (1U << (CB_BTN_SOUTH % 8U)))
+               ? CB_TRUE : CB_FALSE;
+}
+
+void cb_padmap_apply(const cb_pad_state *s)
+{
+    int i;
+
+    for (i = 0; i < CB_PAD_COUNT; ++i) {
+        cb_input_set_pad_button((cb_pad_button)i, s->button[i]);
+    }
+    cb_input_set_pad_sticks(s->lx, s->ly, s->rx, s->ry);
+}

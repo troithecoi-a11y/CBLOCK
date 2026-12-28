@@ -18,6 +18,7 @@
 #include "ui/flow.h"
 #include "platform/input.h"
 #include "platform/synth.h"
+#include "platform/padmap.h"
 #include "ui/toast.h"
 #include "ui/card.h"
 #include "ui/picker.h"
@@ -926,6 +927,82 @@ static void test_synth(void)
     CHECK(all_silent(buf, 512U));
 }
 
+static cb_bool only_button(const cb_pad_state *s, int btn)
+{
+    int i;
+
+    for (i = 0; i < CB_PAD_COUNT; ++i) {
+        if (s->button[i] != ((i == btn) ? CB_TRUE : CB_FALSE)) {
+            return CB_FALSE;
+        }
+    }
+    return CB_TRUE;
+}
+
+static void test_padmap(void)
+{
+    static const struct { u32 code; int button; } keys[] = {
+        { 0x130U, CB_PAD_CROSS }, { 0x131U, CB_PAD_CIRCLE },
+        { 0x133U, CB_PAD_SQUARE }, { 0x134U, CB_PAD_TRIANGLE },
+        { 0x136U, CB_PAD_L1 }, { 0x137U, CB_PAD_R1 },
+        { 0x13AU, CB_PAD_SELECT }, { 0x13BU, CB_PAD_START }
+    };
+    cb_pad_state s;
+    u8 bits[96];
+    size_t i;
+
+    CHECK(cb_padmap_stick(0, -32768, 32767) == 0.0f);
+    CHECK(cb_padmap_stick(32767, -32768, 32767) == 1.0f);
+    CHECK(cb_padmap_stick(-32768, -32768, 32767) == -1.0f);
+    CHECK(cb_padmap_stick(128, 0, 255) == 0.0f);
+    CHECK(cb_padmap_stick(170, -1000, 1000) == 0.0f);
+    CHECK(cb_padmap_stick(190, -1000, 1000) > 0.0f);
+    CHECK(cb_padmap_stick(5, 5, 5) == 0.0f);
+    CHECK(!cb_padmap_trigger(350, 0, 1000));
+    CHECK(cb_padmap_trigger(360, 0, 1000));
+
+    for (i = 0U; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        memset(&s, 0, sizeof(s));
+        cb_padmap_xpad(&s, 1U, keys[i].code, 1, 0, 1);
+        CHECK(only_button(&s, keys[i].button));
+        cb_padmap_xpad(&s, 1U, keys[i].code, 0, 0, 1);
+        CHECK(only_button(&s, -1));
+    }
+
+    memset(&s, 0, sizeof(s));
+    cb_padmap_xpad(&s, 3U, 0x02U, 1023, 0, 1023);
+    CHECK(only_button(&s, CB_PAD_L2));
+    cb_padmap_xpad(&s, 3U, 0x02U, 0, 0, 1023);
+    cb_padmap_xpad(&s, 3U, 0x05U, 1023, 0, 1023);
+    CHECK(only_button(&s, CB_PAD_R2));
+    cb_padmap_xpad(&s, 3U, 0x05U, 0, 0, 1023);
+
+    cb_padmap_xpad(&s, 3U, 0x00U, 32767, -32768, 32767);
+    cb_padmap_xpad(&s, 3U, 0x01U, -32768, -32768, 32767);
+    cb_padmap_xpad(&s, 3U, 0x03U, -32768, -32768, 32767);
+    cb_padmap_xpad(&s, 3U, 0x04U, 32767, -32768, 32767);
+    CHECK(s.lx == 1.0f && s.ly == -1.0f && s.rx == -1.0f && s.ry == 1.0f);
+
+    cb_padmap_xpad(&s, 3U, 0x10U, -1, -1, 1);
+    CHECK(only_button(&s, CB_PAD_LEFT));
+    cb_padmap_xpad(&s, 3U, 0x10U, 1, -1, 1);
+    CHECK(only_button(&s, CB_PAD_RIGHT));
+    cb_padmap_xpad(&s, 3U, 0x10U, 0, -1, 1);
+    cb_padmap_xpad(&s, 3U, 0x11U, -1, -1, 1);
+    CHECK(only_button(&s, CB_PAD_UP));
+    cb_padmap_xpad(&s, 3U, 0x11U, 1, -1, 1);
+    CHECK(only_button(&s, CB_PAD_DOWN));
+    cb_padmap_xpad(&s, 3U, 0x11U, 0, -1, 1);
+    CHECK(only_button(&s, -1));
+
+    memset(bits, 0, sizeof(bits));
+    bits[0x120 / 8] = 1U; /* a joystick trigger, not a gamepad */
+    CHECK(!cb_padmap_is_gamepad(bits, sizeof(bits)));
+    bits[0x130 / 8] |= 1U;
+    CHECK(cb_padmap_is_gamepad(bits, sizeof(bits)));
+    CHECK(!cb_padmap_is_gamepad(bits, 0x130U / 8U));
+}
+
 int main(void)
 {
     test_math();
@@ -953,6 +1030,7 @@ int main(void)
     test_inflate();
     test_shipped_pngs();
     test_synth();
+    test_padmap();
     test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
