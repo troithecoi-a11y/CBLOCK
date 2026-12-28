@@ -1,0 +1,71 @@
+PS3 knockoff controller on macOS, recorded 2026-12-28 with make padprobe.
+It reports as vendor 0x054c, product 0x0268, "PS3 Controller", the same as a
+Sony pad. It sends input without any wake-up command.
+
+Buttons are HID usage page 9; sticks are page 1, range 0 to 255, rest 128.
+The d-pad is buttons 5 up, 6 right, 7 down, 8 left (the PlayStation 3 layout).
+The probe printed the d-pad's pressure bytes instead of those buttons, so
+these four come from the layout and are confirmed by playing.
+
+Probe output:
+
+Looking for a controller (plug it in)...
+DEVICE vendor 0x054c product 0x0268 name "PS3 Controller"
+OPEN 0x00000000
+ELEMENTS 29
+Leave the controller alone for a moment...
+Press and hold: CROSS
+  CROSS: page 9 usage 15 value 1 rest 0 range 0..1
+  release
+Press and hold: CIRCLE
+  CIRCLE: page 9 usage 14 value 1 rest 0 range 0..1
+  release
+Press and hold: SQUARE
+  SQUARE: page 9 usage 16 value 1 rest 0 range 0..1
+  release
+Press and hold: TRIANGLE
+  TRIANGLE: page 9 usage 13 value 1 rest 0 range 0..1
+  release
+Press and hold: L1
+  L1: page 9 usage 11 value 1 rest 0 range 0..1
+  release
+Press and hold: R1
+  R1: page 9 usage 12 value 1 rest 0 range 0..1
+  release
+Press and hold: L2
+  L2: page 9 usage 9 value 1 rest 0 range 0..1
+  release
+Press and hold: R2
+  R2: page 9 usage 10 value 1 rest 0 range 0..1
+  release
+Press and hold: D-PAD UP
+  D-PAD UP: page 1 usage 1 value 1095216660480 rest 0 range 0..255
+  release
+Press and hold: D-PAD DOWN
+  D-PAD DOWN: page 1 usage 1 value 71776119061217280 rest 0 range 0..255
+  release
+Press and hold: D-PAD LEFT
+  D-PAD LEFT: page 1 usage 1 value -72057594037927936 rest 0 range 0..255
+  release
+Press and hold: D-PAD RIGHT
+  D-PAD RIGHT: page 1 usage 1 value 280375465082880 rest 0 range 0..255
+  release
+Press and hold: START
+  START: page 9 usage 4 value 1 rest 0 range 0..1
+  release
+Press and hold: SELECT
+  SELECT: page 9 usage 1 value 1 rest 0 range 0..1
+  release
+Press and hold: LEFT STICK right
+  LEFT STICK right: page 1 usage 48 value 255 rest 128 range 0..255
+  release
+Press and hold: LEFT STICK down
+  LEFT STICK down: page 1 usage 49 value 255 rest 128 range 0..255
+  release
+Press and hold: RIGHT STICK right
+  RIGHT STICK right: page 1 usage 50 value 252 rest 128 range 0..255
+  release
+Press and hold: RIGHT STICK down
+  RIGHT STICK down: page 1 usage 53 value 253 rest 128 range 0..255
+  release
+Done. 4857 readings.

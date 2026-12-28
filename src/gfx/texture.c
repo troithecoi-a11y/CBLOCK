@@ -1,11 +1,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib.h>
 
 #include "cb_gl.h"
+#include "core/inflate.h"
 #include "core/log.h"
 #include "gfx/texture.h"
+
+/* Keeps the size arithmetic below from overflowing */
+#define CB_PNG_SIZE_MAX 4096U
 
 static u32 cb_read_be32(const u8 *p)
 {
@@ -71,7 +74,7 @@ static u8 *cb_read_binary_file(const char *path, size_t *out_size)
     return buf;
 }
 
-static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
+cb_bool cb_png_decode(const u8 *data, size_t size,
                                   s32 *out_w, s32 *out_h, u8 **out_rgba)
 {
     static const u8 sig[8] = { 137U, 80U, 78U, 71U, 13U, 10U, 26U, 10U };
@@ -84,7 +87,8 @@ static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
     size_t idat_len;
     size_t bpp;
     size_t stride;
-    uLongf raw_len;
+    size_t raw_len;
+    size_t got;
     u8 *raw;
     u8 *rgba;
     u32 y;
@@ -138,7 +142,8 @@ static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
         pos += 12U + (size_t)clen;
     }
 
-    if (w == 0U || h == 0U || bit_depth != 8U ||
+    if (w == 0U || h == 0U || w > CB_PNG_SIZE_MAX || h > CB_PNG_SIZE_MAX ||
+        bit_depth != 8U ||
         (color_type != 6U && color_type != 2U) || !idat) {
         cb_log_error("Unsupported PNG format (w=%u h=%u depth=%u type=%u)",
                      (unsigned)w, (unsigned)h, (unsigned)bit_depth, (unsigned)color_type);
@@ -148,15 +153,15 @@ static cb_bool cb_decode_png_rgba(const u8 *data, size_t size,
 
     bpp     = (color_type == 6U) ? 4U : 3U;
     stride  = (size_t)w * bpp;
-    raw_len = (uLongf)((size_t)h * (stride + 1U));
-    raw     = (u8 *)malloc((size_t)raw_len);
+    raw_len = (size_t)h * (stride + 1U);
+    raw     = (u8 *)malloc(raw_len);
     if (!raw) {
         free(idat);
         return CB_FALSE;
     }
 
-    if (uncompress(raw, &raw_len, idat, (uLong)idat_len) != Z_OK) {
-        cb_log_error("PNG zlib uncompress failed");
+    if (!cb_inflate_zlib(idat, idat_len, raw, raw_len, &got) || got != raw_len) {
+        cb_log_error("PNG image data is damaged");
         free(raw);
         free(idat);
         return CB_FALSE;
@@ -250,7 +255,7 @@ cb_bool cb_texture_load_png(cb_texture *tex, const char *path)
     rgba = NULL;
     w = 0;
     h = 0;
-    if (!cb_decode_png_rgba(file_data, file_size, &w, &h, &rgba)) {
+    if (!cb_png_decode(file_data, file_size, &w, &h, &rgba)) {
         free(file_data);
         return CB_FALSE;
     }

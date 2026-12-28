@@ -6,6 +6,8 @@
 #include "world/save.h"
 
 #define CB_SAVE_PATH_MAX 1024
+#define CB_SAVE_SIZE_MAX 1024U    /* widest world a save may claim, in blocks */
+#define CB_SAVE_SPAWN_MAX 100000.0f
 
 static cb_bool cb_write_u32_le(FILE *fp, u32 v)
 {
@@ -50,6 +52,12 @@ static cb_bool cb_read_f32_le(FILE *fp, f32 *out)
     }
     memcpy(out, &bits, sizeof(f32));
     return CB_TRUE;
+}
+
+/* False for infinities and for values that are not numbers. */
+static cb_bool cb_save_spawn_ok(f32 v)
+{
+    return (v > -CB_SAVE_SPAWN_MAX && v < CB_SAVE_SPAWN_MAX) ? CB_TRUE : CB_FALSE;
 }
 
 static cb_bool cb_write_world(FILE *fp, const cb_world *world, cb_vec3 spawn_pos)
@@ -204,8 +212,12 @@ cb_bool cb_world_load(cb_world *world, cb_vec3 *out_spawn, const char *path)
         (hdr.size_x % (u32)CB_CHUNK_X) != 0U ||
         (hdr.size_z % (u32)CB_CHUNK_Z) != 0U ||
         hdr.size_x < (u32)CB_WORLD_SIZE_X ||
-        hdr.size_z < (u32)CB_WORLD_SIZE_Z) {
-        cb_log_error("cb_world_load: incompatible save version/dimensions in '%s'", path);
+        hdr.size_z < (u32)CB_WORLD_SIZE_Z ||
+        hdr.size_x > CB_SAVE_SIZE_MAX || /* or the block count overflows */
+        hdr.size_z > CB_SAVE_SIZE_MAX ||
+        !cb_save_spawn_ok(hdr.spawn_x) || !cb_save_spawn_ok(hdr.spawn_y) ||
+        !cb_save_spawn_ok(hdr.spawn_z)) {
+        cb_log_error("cb_world_load: incompatible or damaged header in '%s'", path);
         fclose(fp);
         return CB_FALSE;
     }

@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "cb_gl.h"
+#include "core/exit_code.h"
 #include "core/log.h"
 #include "core/math.h"
 #include "core/time.h"
@@ -141,8 +142,28 @@ static void cb_save_with_toast(const cb_world *world, const cb_player *player,
                                       slot, playing_slot) ? "SAVED" : "SAVE FAILED");
 }
 
+/* Everything the game reads, checked first so a wrong folder is named. */
+static const char *const g_files[] = {
+    "assets/shaders/world.vert", "assets/shaders/world.frag",
+    "assets/shaders/line.vert",  "assets/shaders/line.frag",
+    "assets/shaders/hud.vert",   "assets/shaders/hud.frag",
+    "assets/textures/atlas.png", "assets/textures/ps1_buttons.png",
+    "assets/fonts/font8x8.png"
+};
+
+/* Say why the program is ending, and end with that code. */
+static int cb_leave(int code)
+{
+    if (code != CB_EXIT_OK) {
+        cb_log_error("Exit code %d: %s", code, cb_exit_text(code));
+    }
+    return code;
+}
+
 int main(void)
 {
+    const char *missing;
+    int result;
     cb_window_config cfg;
     cb_window *win;
     cb_renderer renderer;
@@ -202,27 +223,34 @@ int main(void)
     cfg.height = 600;
     cfg.vsync  = CB_FALSE;
 
+    missing = cb_first_missing_file(g_files,
+                                    (int)(sizeof(g_files) / sizeof(g_files[0])));
+    if (missing) {
+        cb_log_error("Cannot open '%s'", missing);
+        return cb_leave(CB_EXIT_MISSING_FILES);
+    }
+
     win = cb_window_init(&cfg);
     if (!win) {
-        return 1;
+        return cb_leave(cb_window_error());
     }
 
     if (!cb_renderer_init(&renderer)) {
         cb_window_shutdown(win);
-        return 1;
+        return cb_leave(CB_EXIT_BAD_GRAPHICS);
     }
 
     if (!cb_hud_init(&hud)) {
         cb_renderer_destroy(&renderer);
         cb_window_shutdown(win);
-        return 1;
+        return cb_leave(CB_EXIT_BAD_GRAPHICS);
     }
 
     if (!cb_world_init(&world, 1998U)) {
         cb_hud_destroy(&hud);
         cb_renderer_destroy(&renderer);
         cb_window_shutdown(win);
-        return 1;
+        return cb_leave(CB_EXIT_NO_MEMORY);
     }
 
     cb_audio_init();
@@ -674,13 +702,15 @@ int main(void)
         }
     }
 
-    if (world_loaded && !saved_on_quit) {
-        cb_world_save(&world, player.pos, g_slot_paths[active_save_slot]);
+    result = CB_EXIT_OK;
+    if (world_loaded && !saved_on_quit &&
+        !cb_world_save(&world, player.pos, g_slot_paths[active_save_slot])) {
+        result = CB_EXIT_SAVE_FAILED;
     }
     cb_audio_shutdown();
     cb_world_destroy(&world);
     cb_hud_destroy(&hud);
     cb_renderer_destroy(&renderer);
     cb_window_shutdown(win);
-    return 0;
+    return cb_leave(result);
 }

@@ -1,33 +1,9 @@
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
-#include <SDL.h>
 
-#include "core/log.h"
-#include "platform/audio.h"
+#include "platform/synth.h"
 
-#define CB_AUDIO_RATE       44100
-#define CB_AUDIO_MAX_VOICES 8
-#define CB_TWO_PI           6.28318530717958647692
-
-typedef struct cb_voice {
-    cb_bool   active;
-    cb_sfx_id id;
-    u32       pos;
-    u32       len;
-    f32       phase;
-    f32       freq;
-    f32       freq_end;
-    f32       noise_mix;
-    f32       gain;
-    f32       lp_state;
-    f32       lp_alpha;
-    u32       rng;
-} cb_voice;
-
-static SDL_AudioDeviceID g_dev = 0;
-static cb_voice          g_voices[CB_AUDIO_MAX_VOICES];
-static u32               g_seed = 19981998U;
+#define CB_TWO_PI 6.28318530717958647692
 
 static f32 cb_audio_rand_signed(u32 *state)
 {
@@ -44,19 +20,18 @@ static f32 cb_audio_rand_signed(u32 *state)
     return ((f32)(x & 0xFFFFU) / 32767.5f) - 1.0f;
 }
 
-static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
+void cb_synth_reset(cb_synth *s)
 {
-    Sint16 *out;
-    int samples;
+    memset(s->voices, 0, sizeof(s->voices));
+    s->seed = 19981998U;
+}
+
+void cb_synth_render(cb_synth *synth, s16 *out, u32 frames)
+{
     int i;
     int v;
 
-    CB_UNUSED(userdata);
-
-    out     = (Sint16 *)stream;
-    samples = len_bytes / (int)sizeof(Sint16);
-
-    for (i = 0; i < samples; ++i) {
+    for (i = 0; i < (int)frames; ++i) {
         f32 mix;
 
         mix = 0.0f;
@@ -67,9 +42,9 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
             f32 cur_freq;
             f32 tone;
             f32 noise;
-            f32 s;
+            f32 smp;
 
-            vc = &g_voices[v];
+            vc = &synth->voices[v];
             if (!vc->active) {
                 continue;
             }
@@ -103,10 +78,10 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
             tone  = (f32)sin((double)vc->phase * CB_TWO_PI);
             noise = cb_audio_rand_signed(&vc->rng);
 
-            s = tone * (1.0f - vc->noise_mix) + noise * vc->noise_mix;
+            smp = tone * (1.0f - vc->noise_mix) + noise * vc->noise_mix;
 
             /* 1-pole low-pass filter to soften the noise */
-            vc->lp_state += vc->lp_alpha * (s - vc->lp_state);
+            vc->lp_state += vc->lp_alpha * (smp - vc->lp_state);
             mix += vc->lp_state * env * vc->gain;
 
             vc->pos += 1U;
@@ -122,78 +97,39 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
             mix = -0.95f;
         }
 
-        out[i] = (Sint16)(mix * 28000.0f);
+        out[i] = (s16)(mix * 28000.0f);
     }
 }
 
-cb_bool cb_audio_init(void)
-{
-    SDL_AudioSpec want;
-    SDL_AudioSpec have;
-
-    memset(g_voices, 0, sizeof(g_voices));
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-        cb_log_warn("cb_audio_init: SDL audio unavailable (%s)", SDL_GetError());
-        return CB_FALSE;
-    }
-
-    memset(&want, 0, sizeof(want));
-    want.freq     = CB_AUDIO_RATE;
-    want.format   = AUDIO_S16SYS;
-    want.channels = 1;
-    want.samples  = 512;
-    want.callback = cb_audio_callback;
-
-    g_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (g_dev == 0) {
-        cb_log_warn("cb_audio_init: SDL_OpenAudioDevice failed (%s)", SDL_GetError());
-        return CB_FALSE;
-    }
-
-    SDL_PauseAudioDevice(g_dev, 0);
-    cb_log_info("Audio initialized (%d Hz)", (int)have.freq);
-    return CB_TRUE;
-}
-
-void cb_audio_shutdown(void)
-{
-    if (g_dev != 0) {
-        SDL_CloseAudioDevice(g_dev);
-        g_dev = 0;
-    }
-}
-
-void cb_audio_play(cb_sfx_id id)
+void cb_synth_play(cb_synth *s, cb_sfx_id id)
 {
     int slot;
     int i;
     f32 jitter;
     cb_voice *vc;
 
-    if (g_dev == 0 || id <= CB_SFX_NONE || id >= CB_SFX_COUNT) {
+    if (id <= CB_SFX_NONE || id >= CB_SFX_COUNT) {
         return;
     }
-
-    SDL_LockAudioDevice(g_dev);
 
     /* Find free voice or steal oldest active voice */
     slot = 0;
     for (i = 0; i < CB_AUDIO_MAX_VOICES; ++i) {
-        if (!g_voices[i].active) {
+        if (!s->voices[i].active) {
             slot = i;
             break;
         }
-        if (g_voices[i].pos > g_voices[slot].pos) {
+        if (s->voices[i].pos > s->voices[slot].pos) {
             slot = i;
         }
     }
 
-    jitter = 1.0f + cb_audio_rand_signed(&g_seed) * 0.08f;
-    vc     = &g_voices[slot];
+    jitter = 1.0f + cb_audio_rand_signed(&s->seed) * 0.08f;
+    vc     = &s->voices[slot];
     memset(vc, 0, sizeof(cb_voice));
     vc->active   = CB_TRUE;
     vc->id       = id;
-    vc->rng      = g_seed ^ ((u32)slot * 2654435761U);
+    vc->rng      = s->seed ^ ((u32)slot * 2654435761U);
     vc->lp_state = 0.0f;
 
     switch (id) {
@@ -273,6 +209,4 @@ void cb_audio_play(cb_sfx_id id)
             vc->active = CB_FALSE;
             break;
     }
-
-    SDL_UnlockAudioDevice(g_dev);
 }
