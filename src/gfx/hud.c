@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core/version.h"
 #include "gfx/hud.h"
+#include "gfx/view.h"
 #include "world/block.h"
 
 typedef struct cb_hud_vert {
@@ -32,6 +33,8 @@ cb_bool cb_hud_init(cb_hud *hud)
     hud->font.id            = 0U;
     hud->font.width         = 0;
     hud->font.height        = 0;
+    hud->margin_x           = 0.0f;
+    hud->margin_y           = 0.0f;
     hud->ps1_buttons.id     = 0U;
     hud->ps1_buttons.width  = 0;
     hud->ps1_buttons.height = 0;
@@ -101,20 +104,27 @@ void cb_hud_destroy(cb_hud *hud)
     cb_shader_destroy(&hud->shader);
 }
 
-void cb_hud_begin(const cb_hud *hud, s32 screen_w, s32 screen_h)
+void cb_hud_begin(cb_hud *hud, s32 win_w, s32 win_h)
 {
     cb_mat4 ortho;
 
-    if (!hud || screen_w <= 0 || screen_h <= 0) {
+    if (!hud || win_w <= 0 || win_h <= 0) {
         return;
     }
+
+    /* The 800x600 canvas sits centred; margins cover the rest of the window */
+    cb_ui_margins(win_w, win_h, CB_UI_W, CB_UI_H, &hud->margin_x, &hud->margin_y);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, (GLsizei)win_w, (GLsizei)win_h);
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    ortho = cb_mat4_ortho(0.0f, (f32)screen_w, (f32)screen_h, 0.0f, -1.0f, 1.0f);
+    ortho = cb_mat4_ortho(-hud->margin_x, (f32)CB_UI_W + hud->margin_x,
+                          (f32)CB_UI_H + hud->margin_y, -hud->margin_y,
+                          -1.0f, 1.0f);
     cb_shader_use(&hud->shader);
     cb_shader_set_mat4(&hud->shader, "u_ortho", &ortho);
     cb_shader_set_s32(&hud->shader, "u_tex", 0);
@@ -153,7 +163,9 @@ static void cb_hud_emit_quad(const cb_hud *hud,
 
     glBindVertexArray((GLuint)hud->vao);
     glBindBuffer(GL_ARRAY_BUFFER, (GLuint)hud->vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)sizeof(verts), verts);
+    /* Fresh storage each time: overwriting a buffer still being drawn from
+     * stalls the macOS driver for most of a frame. */
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(verts), verts, GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
@@ -184,7 +196,7 @@ void cb_hud_draw_dither_rect(const cb_hud *hud,
     cb_shader_set_s32(&hud->shader, "u_dither_alpha", 0);
 }
 
-/* Basic 1998 dark-grey beveled frame with a solid backing */
+/* Dark-grey beveled frame with a solid backing */
 void cb_hud_draw_ps1_panel(const cb_hud *hud,
                            f32 x, f32 y, f32 w, f32 h)
 {
@@ -234,7 +246,7 @@ void cb_hud_draw_yellow_cursor(const cb_hud *hud,
     yellow = cb_vec4_make(0.99f, 0.88f, 0.14f, 1.0f);
     t      = 4.0f;
 
-    /* Outer 2px black outline for CRT contrast */
+    /* Outer 2px black outline for contrast */
     cb_hud_draw_rect(hud, x - t - 2.0f, y - t - 2.0f, w + (t + 2.0f) * 2.0f, 2.0f, black);
     cb_hud_draw_rect(hud, x - t - 2.0f, y + h + t,    w + (t + 2.0f) * 2.0f, 2.0f, black);
     cb_hud_draw_rect(hud, x - t - 2.0f, y - t - 2.0f, 2.0f, h + (t + 2.0f) * 2.0f, black);
@@ -308,7 +320,7 @@ void cb_hud_draw_tile(const cb_hud *hud,
     cb_hud_emit_quad(hud, x, y, w, h, u0, v0, u1, v1, tint);
 }
 
-/* High-contrast bold white '+' crosshair with thick black border for CRT visibility */
+/* High-contrast bold white '+' crosshair with thick black border so it shows on any background */
 void cb_hud_draw_crosshair(const cb_hud *hud, s32 screen_w, s32 screen_h)
 {
     f32 cx;
@@ -500,8 +512,8 @@ void cb_hud_draw_random_block_bg(const cb_hud *hud,
     }
 
     tile_sz = 72.0f;
-    cols    = (screen_w / (s32)tile_sz) + 2;
-    rows    = (screen_h / (s32)tile_sz) + 2;
+    cols    = (s32)(((f32)screen_w + hud->margin_x * 2.0f) / tile_sz) + 2;
+    rows    = (s32)(((f32)screen_h + hud->margin_y * 2.0f) / tile_sz) + 2;
     tint    = cb_vec4_make(0.16f, 0.16f, 0.18f, 1.0f);
 
     for (gy = 0; gy < rows; ++gy) {
@@ -515,7 +527,8 @@ void cb_hud_draw_random_block_bg(const cb_hud *hud,
             tile_id = bg_tiles[(h >> 16) & 7U];
 
             cb_hud_draw_tile(hud, atlas, tile_id,
-                             (f32)gx * tile_sz, (f32)gy * tile_sz,
+                             (f32)gx * tile_sz - hud->margin_x,
+                             (f32)gy * tile_sz - hud->margin_y,
                              tile_sz, tile_sz, tint);
         }
     }
@@ -627,7 +640,7 @@ void cb_hud_draw_controls(const cb_hud *hud)
         { CB_PS1_ICON_L2, -1, NULL, "PLACE" },
         { CB_PS1_ICON_L1, CB_PS1_ICON_R1, NULL, "HOTBAR" },
         { CB_PS1_ICON_TRIANGLE, -1, NULL, "BLOCKS" },
-        { CB_PS1_ICON_SQUARE, -1, NULL, "SCREEN FILTER" },
+        { CB_PS1_ICON_SQUARE, -1, NULL, "RETRO SHADERS" },
         { -1, -1, "START", "PAUSE" },
         { -1, -1, "SELECT", "DEBUG INFO" }
     };
@@ -660,7 +673,11 @@ void cb_hud_draw_controls(const cb_hud *hud)
 
 void cb_hud_draw_version(const cb_hud *hud)
 {
-    cb_hud_draw_text(hud, CB_VERSION_LABEL, 6.0f, 6.0f, 2.0f,
+    if (!hud) {
+        return;
+    }
+    cb_hud_draw_text(hud, CB_VERSION_LABEL,
+                     6.0f - hud->margin_x, 6.0f - hud->margin_y, 2.0f,
                      cb_vec4_make(0.95f, 0.95f, 0.95f, 1.0f));
 }
 
@@ -804,7 +821,9 @@ void cb_hud_draw_block_picker(const cb_hud *hud,
     }
     white = cb_vec4_make(0.98f, 0.98f, 0.98f, 1.0f);
 
-    cb_hud_draw_dither_rect(hud, 0.0f, 0.0f, (f32)CB_UI_W, (f32)CB_UI_H,
+    cb_hud_draw_dither_rect(hud, -hud->margin_x, -hud->margin_y,
+                            (f32)CB_UI_W + hud->margin_x * 2.0f,
+                            (f32)CB_UI_H + hud->margin_y * 2.0f,
                             cb_vec4_make(0.04f, 0.04f, 0.05f, 0.85f));
     cb_hud_draw_ps1_panel(hud, x0, y0, panel_w, 502.0f);
     cb_hud_draw_rect(hud, x0, y0, panel_w, 42.0f,

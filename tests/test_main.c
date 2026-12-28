@@ -11,7 +11,6 @@
 
 #include "core/fixed.h"
 #include "core/math.h"
-#include "core/ps1_limits.h"
 #include "core/time.h"
 #include "core/types.h"
 #include "ui/menu.h"
@@ -27,6 +26,7 @@
 #include "world/save.h"
 #include "world/slot.h"
 #include "world/world.h"
+#include "gfx/view.h"
 #include "world/worldgen.h"
 
 static int g_tests_run    = 0;
@@ -250,25 +250,6 @@ static void test_fixed_point(void)
     vn = cb_fvec3_normalize(v);
     CHECK_NEAR(CB_FIX_TO_F32(vn.x), 0.6f, 1e-3f);
     CHECK_NEAR(CB_FIX_TO_F32(vn.y), 0.8f, 1e-3f);
-}
-
-static void test_ps1_hardware_budgets(void)
-{
-    u32 world_ram;
-    u32 ot_ram;
-    u32 fbo_vram_320;
-    u32 atlas_vram;
-
-    /* 128x64x128 world + PS1 Ordering Table must fit inside 2 MB PS1 Main RAM */
-    world_ram = (u32)CB_WORLD_CHUNK_COUNT * (u32)sizeof(cb_chunk);
-    ot_ram    = (CB_PS1_MAX_QUADS_CRUNCH * 6U * (u32)sizeof(cb_vertex)) +
-                (CB_PS1_MAX_QUADS_CRUNCH * (u32)sizeof(u16));
-    CHECK(world_ram + ot_ram < CB_PS1_MAIN_RAM_BYTES);
-
-    /* Double-buffered 16-bit 320x240 framebuffer + 16-bit atlas must fit inside 1 MB PS1 VRAM */
-    fbo_vram_320 = 320U * 240U * 2U * 2U;
-    atlas_vram   = 64U * 64U * 2U;
-    CHECK(fbo_vram_320 + atlas_vram < CB_PS1_VRAM_BYTES);
 }
 
 static cb_bool worlds_equal(const cb_world *a, const cb_world *b)
@@ -682,11 +663,58 @@ static void test_failed_saves_are_reported(void)
     cb_world_destroy(&world);
 }
 
+static void test_retro_levels(void)
+{
+    cb_retro_params p;
+
+    CHECK(cb_retro_next(CB_RETRO_OFF) == CB_RETRO_LIGHT);
+    CHECK(cb_retro_next(CB_RETRO_HEAVY) == CB_RETRO_OFF);
+    CHECK(strcmp(cb_retro_name(CB_RETRO_OFF), "OFF") == 0);
+    CHECK(strcmp(cb_retro_name(CB_RETRO_MEDIUM), "MEDIUM") == 0);
+
+    cb_retro_params_for(CB_RETRO_OFF, 1600, 900, &p);
+    CHECK(p.low_w == 0 && p.low_h == 0);
+    CHECK(p.warp == 0.0f && p.jitter_x == 0.0f && p.levels == 0.0f);
+
+    cb_retro_params_for(CB_RETRO_MEDIUM, 800, 600, &p);
+    CHECK(p.low_w == 320 && p.low_h == 240);
+    CHECK(p.jitter_x == 240.0f && p.jitter_y == 150.0f);
+    CHECK(p.warp > 0.0f && p.levels > 0.0f);
+
+    /* a wide window widens the buffer instead of stretching it */
+    cb_retro_params_for(CB_RETRO_MEDIUM, 1600, 900, &p);
+    CHECK(p.low_w == 426 && p.low_h == 240);
+    CHECK(p.jitter_x > 240.0f);
+}
+
+static void test_ui_margins(void)
+{
+    f32 mx;
+    f32 my;
+
+    cb_ui_margins(800, 600, 800, 600, &mx, &my);
+    CHECK(mx == 0.0f && my == 0.0f);
+    cb_ui_margins(1600, 600, 800, 600, &mx, &my);
+    CHECK(mx == 400.0f && my == 0.0f);
+    cb_ui_margins(800, 1200, 800, 600, &mx, &my);
+    CHECK(mx == 0.0f && my == 300.0f);
+    cb_ui_margins(0, 0, 800, 600, &mx, &my);
+    CHECK(mx == 0.0f && my == 0.0f);
+}
+
+static void test_far_to_near(void)
+{
+    const f32 d[4] = { 4.0f, 100.0f, 1.0f, 25.0f };
+    u32 order[4];
+
+    cb_order_far_to_near(d, 4U, order);
+    CHECK(order[0] == 1U && order[1] == 3U && order[2] == 0U && order[3] == 2U);
+}
+
 int main(void)
 {
     test_math();
     test_fixed_point();
-    test_ps1_hardware_budgets();
     test_chunk_and_world_borders();
     test_raycast_dda();
     test_rle_save_load();
@@ -704,6 +732,9 @@ int main(void)
     test_picker();
     test_stick_waits_for_centre();
     test_failed_saves_are_reported();
+    test_retro_levels();
+    test_ui_margins();
+    test_far_to_near();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
     return (g_tests_failed == 0) ? 0 : 1;

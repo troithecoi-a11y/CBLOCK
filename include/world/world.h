@@ -4,7 +4,7 @@
 #include "core/types.h"
 #include "world/chunk.h"
 
-/* 8x8 chunks (128x64x128 = 1.0 MB voxel array) to fit PlayStation 1 2 MB Main RAM */
+/* 8x8 chunks (128x64x128 = 1.0 MB voxel array) */
 #define CB_WORLD_CHUNKS_X    8
 #define CB_WORLD_CHUNKS_Z    8
 #define CB_WORLD_CHUNK_COUNT (CB_WORLD_CHUNKS_X * CB_WORLD_CHUNKS_Z)

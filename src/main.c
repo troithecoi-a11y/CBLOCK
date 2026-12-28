@@ -4,7 +4,6 @@
 #include "cb_gl.h"
 #include "core/log.h"
 #include "core/math.h"
-#include "core/ps1_limits.h"
 #include "core/time.h"
 #include "core/types.h"
 #include "gfx/hud.h"
@@ -26,11 +25,12 @@
 
 #define CB_MEMCARD_SLOTS 3
 #define CB_HINT_SECONDS 8.0 /* in-game hint bar after a world opens */
+#define CB_MIN_FRAME_DT (1.0 / 240.0)
 
 enum { CB_TITLE_PLAY, CB_TITLE_CARD, CB_TITLE_SETTINGS, CB_TITLE_QUIT, CB_TITLE_COUNT };
 enum { CB_PAUSE_RESUME, CB_PAUSE_SAVE, CB_PAUSE_CONTROLS, CB_PAUSE_CARD,
        CB_PAUSE_SETTINGS, CB_PAUSE_TITLE, CB_PAUSE_COUNT };
-enum { CB_SET_FILTER, CB_SET_DEBUG, CB_SET_BACK, CB_SET_COUNT };
+enum { CB_SET_SHADERS, CB_SET_DEBUG, CB_SET_BACK, CB_SET_COUNT };
 
 static const char *g_slot_paths[CB_MEMCARD_SLOTS] = {
     CB_DEFAULT_SAVE_PATH,
@@ -44,24 +44,8 @@ static const char *g_damaged_text[CB_MEMCARD_SLOTS] = {
     "SLOT 3 DAMAGED"
 };
 
-static void cb_begin_4x3_menu_viewport(s32 win_w, s32 win_h)
-{
-    s32 vp_x;
-    s32 vp_y;
-    s32 vp_w;
-    s32 vp_h;
-
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, (GLsizei)win_w, (GLsizei)win_h);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    cb_renderer_calc_4x3_viewport(win_w, win_h, &vp_x, &vp_y, &vp_w, &vp_h);
-    glViewport((GLint)vp_x, (GLint)vp_y, (GLsizei)vp_w, (GLsizei)vp_h);
-}
-
 static void cb_show_loading_bar(cb_window *win,
-                                const cb_hud *hud,
+                                cb_hud *hud,
                                 const cb_texture *atlas,
                                 const char *title,
                                 f32 progress,
@@ -71,8 +55,7 @@ static void cb_show_loading_bar(cb_window *win,
     s32 win_h;
 
     cb_window_get_size(win, &win_w, &win_h);
-    cb_begin_4x3_menu_viewport(win_w, win_h);
-    cb_hud_begin(hud, CB_UI_W, CB_UI_H);
+    cb_hud_begin(hud, win_w, win_h);
     cb_hud_draw_loading_screen(hud, atlas, CB_UI_W, CB_UI_H, title, progress, bg_seed);
     cb_hud_end();
     cb_window_swap(win);
@@ -81,7 +64,7 @@ static void cb_show_loading_bar(cb_window *win,
 /* Returns CB_FALSE, leaving world and player untouched, if the slot holds a
  * save that cannot be read. */
 static cb_bool cb_load_or_create_slot(cb_window *win,
-                                   const cb_hud *hud,
+                                   cb_hud *hud,
                                    const cb_texture *atlas,
                                    cb_world *world,
                                    cb_player *player,
@@ -124,11 +107,10 @@ static cb_bool cb_load_or_create_slot(cb_window *win,
     return CB_TRUE;
 }
 
-static void cb_begin_menu(s32 win_w, s32 win_h, const cb_hud *hud,
+static void cb_begin_menu(s32 win_w, s32 win_h, cb_hud *hud,
                           const cb_texture *atlas, u32 bg_seed)
 {
-    cb_begin_4x3_menu_viewport(win_w, win_h);
-    cb_hud_begin(hud, CB_UI_W, CB_UI_H);
+    cb_hud_begin(hud, win_w, win_h);
     cb_hud_draw_random_block_bg(hud, atlas, CB_UI_W, CB_UI_H, bg_seed);
 }
 
@@ -216,7 +198,7 @@ int main(void)
     fps_display      = 0.0f;
     cb_slot_confirm_clear(&confirm_slot);
 
-    cfg.title  = "CBLOCK (PS1 1998 4:3 Edition)";
+    cfg.title  = "CBLOCK";
     cfg.width  = 800;
     cfg.height = 600;
     cfg.vsync  = CB_TRUE;
@@ -248,7 +230,7 @@ int main(void)
     cb_player_init(&player, cb_vec3_make(64.5f, 34.0f, 64.5f));
     cb_clock_init(&clk, CB_FIXED_DT);
 
-    cb_log_info("CBLOCK PS1-1998 ready! PS1 controller only: START pause | TRIANGLE blocks | SELECT stats | SQUARE CRT");
+    cb_log_info("CBLOCK ready! Controller only: START pause | TRIANGLE blocks | SELECT stats | SQUARE retro shaders");
 
     while (!cb_window_should_close(win)) {
         s32 win_w;
@@ -355,9 +337,6 @@ int main(void)
             cb_hud_draw_version(&hud);
             cb_hud_draw_text(&hud, "CBLOCK", ((f32)CB_UI_W - 6.0f * 42.0f) * 0.5f, 44.0f, 6.0f,
                              cb_vec4_make(0.99f, 0.92f, 0.22f, 1.0f));
-            cb_hud_draw_text(&hud, "1998 PLAYSTATION EDITION",
-                             ((f32)CB_UI_W - 24.0f * 17.5f) * 0.5f, 104.0f, 2.5f,
-                             cb_vec4_make(0.92f, 0.92f, 0.94f, 1.0f));
             if (ev == CB_MENU_MOVED) {
                 quit_warned = CB_FALSE;
             }
@@ -388,7 +367,7 @@ int main(void)
                 } else if (title_menu.cursor == CB_TITLE_CARD) {
                     cb_ui_open(&ui, CB_UI_MEMORY_CARD);
                 } else if (title_menu.cursor == CB_TITLE_SETTINGS) {
-                    settings_menu.cursor = CB_SET_FILTER;
+                    settings_menu.cursor = CB_SET_SHADERS;
                     cb_ui_open(&ui, CB_UI_SETTINGS);
                 } else if (!world_loaded ||
                            cb_slot_quit(&world, player.pos, g_slot_paths[active_save_slot],
@@ -427,7 +406,7 @@ int main(void)
                 } else if (pause_menu.cursor == CB_PAUSE_CARD) {
                     cb_ui_open(&ui, CB_UI_MEMORY_CARD);
                 } else if (pause_menu.cursor == CB_PAUSE_SETTINGS) {
-                    settings_menu.cursor = CB_SET_FILTER;
+                    settings_menu.cursor = CB_SET_SHADERS;
                     cb_ui_open(&ui, CB_UI_SETTINGS);
                 } else {
                     ui.screen         = CB_UI_TITLE;
@@ -532,17 +511,15 @@ int main(void)
                 { CB_PS1_ICON_CROSS, "SELECT" }, { CB_PS1_ICON_CIRCLE, "BACK" }
             };
             const char *labels[CB_SET_COUNT];
-            char filter_lbl[64];
+            char shader_lbl[64];
             cb_menu_event ev;
 
             ev = cb_menu_update(&settings_menu, &menu_in);
             cb_menu_sound(ev);
 
-            /* Plain names here; the debug overlay keeps the resolutions */
-            sprintf(filter_lbl, "SCREEN FILTER: %s",
-                    (renderer.retro_mode == CB_RETRO_JITTER)  ? "LIGHT" :
-                    (renderer.retro_mode == CB_RETRO_EXTREME) ? "HEAVY" : "MEDIUM");
-            labels[CB_SET_FILTER] = filter_lbl;
+            sprintf(shader_lbl, "RETRO SHADERS: %s",
+                    cb_retro_name(renderer.retro_mode));
+            labels[CB_SET_SHADERS] = shader_lbl;
             labels[CB_SET_DEBUG]  = debug_open ? "DEBUG INFO: ON" : "DEBUG INFO: OFF";
             labels[CB_SET_BACK]   = "BACK";
 
@@ -554,7 +531,7 @@ int main(void)
             if (ev == CB_MENU_BACK) {
                 cb_ui_back(&ui, world_loaded);
             } else if (ev == CB_MENU_SELECT) {
-                if (settings_menu.cursor == CB_SET_FILTER) {
+                if (settings_menu.cursor == CB_SET_SHADERS) {
                     cb_renderer_cycle_retro_mode(&renderer);
                 } else if (settings_menu.cursor == CB_SET_DEBUG) {
                     debug_open = !debug_open;
@@ -563,11 +540,10 @@ int main(void)
                 }
             }
         } else {
-            /* CB_UI_PLAYING (100% PS1 Controller Only) */
+            /* CB_UI_PLAYING */
             cb_raycast_hit hit;
             f32 aspect;
             cb_mat4 view_proj;
-            u32 max_rebuilds;
 
             if (!picker_open) {
                 if (cb_input_pad_pressed(CB_PAD_TRIANGLE)) {
@@ -636,12 +612,9 @@ int main(void)
                 cb_player_handle_actions(&player, &world, &hit);
             }
 
-            /* Always enforce PS1 R3000A CPU dirty-chunk rebuild budget */
-            max_rebuilds = CB_PS1_MAX_CHUNK_REBUILDS;
-            cb_world_rebuild_dirty(&world, max_rebuilds);
+            cb_world_rebuild_dirty(&world, 0U);
 
-            /* Strict 4:3 PlayStation 1 aspect ratio */
-            aspect    = 4.0f / 3.0f;
+            aspect    = (win_h > 0) ? (f32)win_w / (f32)win_h : 4.0f / 3.0f;
             view_proj = cb_camera_view_proj(&player.camera, aspect);
 
             cb_renderer_begin_frame(&renderer, win_w, win_h);
@@ -655,33 +628,22 @@ int main(void)
             cb_renderer_present(&renderer, win_w, win_h);
 
             {
-                cb_hud_begin(&hud, CB_UI_W, CB_UI_H);
+                cb_hud_begin(&hud, win_w, win_h);
                 cb_hud_draw_version(&hud);
                 if (debug_open) {
-                    char dbg[320];
+                    char dbg[160];
 
-                    cb_hud_draw_ps1_panel(&hud, 28.0f, 34.0f, 660.0f, 146.0f);
+                    cb_hud_draw_ps1_panel(&hud, 28.0f - hud.margin_x, 34.0f - hud.margin_y,
+                                          420.0f, 98.0f);
                     sprintf(dbg,
-                            "CBLOCK PS1-1998 (33MHZ Q16.16)\n"
-                            "FPS: %.0f%s  FOG: %.0f-%.0fM\n"
-                            "RAM: %u/%uKB  VRAM: %u/%uKB\n"
-                            "TRIS: %u/%u  SLOT: %d\n"
-                            "CRT: %s",
+                            "FPS: %.0f\n"
+                            "TRIS: %u  SLOT: %d\n"
+                            "RETRO SHADERS: %s",
                             (double)fps_display,
-                            " (14 LOCK)",
-                            (double)renderer.fog_start,
-                            (double)renderer.fog_end,
-                            (unsigned)(renderer.last_ram_bytes / 1024U),
-                            (unsigned)(CB_PS1_MAIN_RAM_BYTES / 1024U),
-                            (unsigned)(renderer.last_vram_bytes / 1024U),
-                            (unsigned)(CB_PS1_VRAM_BYTES / 1024U),
                             (unsigned)renderer.last_frame_tris,
-                            (unsigned)((renderer.last_frame_max_tris > 0U)
-                                           ? renderer.last_frame_max_tris
-                                           : renderer.last_frame_tris),
                             (int)(active_save_slot + 1),
-                            cb_renderer_retro_mode_name(&renderer));
-                    cb_hud_draw_text(&hud, dbg, 42.0f, 46.0f, 2.5f,
+                            cb_retro_name(renderer.retro_mode));
+                    cb_hud_draw_text(&hud, dbg, 42.0f - hud.margin_x, 46.0f - hud.margin_y, 2.5f,
                                      cb_vec4_make(0.96f, 0.96f, 0.96f, 1.0f));
                 }
                 if (!picker_open) {
@@ -706,19 +668,10 @@ int main(void)
             cb_window_swap(win);
         }
 
-        /* Cap the frame rate at 14 FPS (CB_PS1_TARGET_FPS) */
-        {
-            f64 elapsed;
-
-            elapsed = cb_time_now() - frame_start;
-            if (elapsed < CB_PS1_FRAME_DT) {
-                u32 sleep_ms;
-
-                sleep_ms = (u32)((CB_PS1_FRAME_DT - elapsed) * 1000.0);
-                if (sleep_ms > 0U) {
-                    cb_window_sleep_ms(sleep_ms);
-                }
-            }
+        /* Vsync paces the game; this only stops a busy loop where it is ignored
+         * (a minimised window, for one). */
+        if (cb_time_now() - frame_start < CB_MIN_FRAME_DT) {
+            cb_window_sleep_ms(2U);
         }
     }
 

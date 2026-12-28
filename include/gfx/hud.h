@@ -10,7 +10,7 @@
 
 #define CB_HOTBAR_SLOTS 5
 
-/* All UI is laid out on this canvas, stretched over the 4:3 picture. */
+/* All UI is laid out on this canvas, centred in the window (see cb_ui_margins). */
 #define CB_UI_W 800
 #define CB_UI_H 600
 
@@ -18,6 +18,8 @@ typedef struct cb_hud {
     cb_shader  shader;
     cb_texture font;
     cb_texture ps1_buttons;
+    f32        margin_x; /* canvas units outside 800x600 on each side */
+    f32        margin_y;
     u32        vao;
     u32        vbo;
 } cb_hud;
@@ -25,7 +27,7 @@ typedef struct cb_hud {
 cb_bool cb_hud_init(cb_hud *hud);
 void    cb_hud_destroy(cb_hud *hud);
 
-void    cb_hud_begin(const cb_hud *hud, s32 screen_w, s32 screen_h);
+void    cb_hud_begin(cb_hud *hud, s32 win_w, s32 win_h);
 void    cb_hud_end(void);
 
 void    cb_hud_draw_rect(const cb_hud *hud,

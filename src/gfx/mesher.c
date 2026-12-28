@@ -6,53 +6,24 @@
 #include "world/block.h"
 
 typedef struct cb_vert_buf {
-    cb_vertex   *data;
-    u32          count;
-    u32          cap;
-    cb_ps1_quad *quads;
-    u32          quad_count;
-    u32          quad_cap;
+    cb_vertex *data;
+    u32        count;
+    u32        cap;
 } cb_vert_buf;
 
 static void cb_vbuf_init(cb_vert_buf *vb)
 {
-    vb->data       = NULL;
-    vb->count      = 0U;
-    vb->cap        = 0U;
-    vb->quads      = NULL;
-    vb->quad_count = 0U;
-    vb->quad_cap   = 0U;
+    vb->data  = NULL;
+    vb->count = 0U;
+    vb->cap   = 0U;
 }
 
 static void cb_vbuf_free(cb_vert_buf *vb)
 {
     free(vb->data);
-    free(vb->quads);
-    vb->data       = NULL;
-    vb->count      = 0U;
-    vb->cap        = 0U;
-    vb->quads      = NULL;
-    vb->quad_count = 0U;
-    vb->quad_cap   = 0U;
-}
-
-static cb_bool cb_vbuf_push_quad(cb_vert_buf *vb, cb_ps1_quad q)
-{
-    if (vb->quad_count >= vb->quad_cap) {
-        u32 new_cap;
-        cb_ps1_quad *next;
-
-        new_cap = (vb->quad_cap == 0U) ? 256U : (vb->quad_cap * 2U);
-        next = (cb_ps1_quad *)realloc(vb->quads, (size_t)new_cap * sizeof(cb_ps1_quad));
-        if (!next) {
-            cb_log_error("cb_vbuf_push_quad: out of memory");
-            return CB_FALSE;
-        }
-        vb->quads    = next;
-        vb->quad_cap = new_cap;
-    }
-    vb->quads[vb->quad_count++] = q;
-    return CB_TRUE;
+    vb->data  = NULL;
+    vb->count = 0U;
+    vb->cap   = 0U;
 }
 
 static cb_bool cb_vbuf_push(cb_vert_buf *vb, cb_vertex v)
@@ -285,25 +256,6 @@ void cb_mesher_build_chunk(cb_chunk *chunk, const cb_chunk_neighbors *neighbors)
                         top_h = 0.875f;
                     }
 
-                    {
-                        cb_ps1_quad pq;
-                        s32 l_int;
-
-                        l_int = (s32)(light * 255.0f + 0.5f);
-                        if (l_int < 0) {
-                            l_int = 0;
-                        } else if (l_int > 255) {
-                            l_int = 255;
-                        }
-                        pq.x     = (u8)x;
-                        pq.y     = (u8)y;
-                        pq.z     = (u8)z;
-                        pq.face  = (u8)((u32)face | ((top_h < 0.99f) ? 0x80U : 0U));
-                        pq.tile  = tile_id;
-                        pq.light = (u8)l_int;
-                        cb_vbuf_push_quad(dst, pq);
-                    }
-
                     cb_emit_face(dst, base_x + (f32)x, (f32)y, base_z + (f32)z,
                                  face, tile_id, light, top_h);
                 }
@@ -311,10 +263,8 @@ void cb_mesher_build_chunk(cb_chunk *chunk, const cb_chunk_neighbors *neighbors)
         }
     }
 
-    cb_mesh_upload_quads(&chunk->opaque_mesh, opaque.quads, opaque.quad_count,
-                         opaque.data, opaque.count);
-    cb_mesh_upload_quads(&chunk->trans_mesh, trans.quads, trans.quad_count,
-                         trans.data, trans.count);
+    cb_mesh_upload(&chunk->opaque_mesh, opaque.data, opaque.count);
+    cb_mesh_upload(&chunk->trans_mesh, trans.data, trans.count);
     chunk->dirty = CB_FALSE;
 
     cb_vbuf_free(&opaque);

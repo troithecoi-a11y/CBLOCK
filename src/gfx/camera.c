@@ -14,7 +14,7 @@ void cb_camera_init(cb_camera *cam, cb_vec3 pos, f32 yaw_rad, f32 pitch_rad)
     cam->pitch   = pitch_rad;
     cam->fov_deg = 70.0f;
     cam->near_z  = 0.08f;
-    cam->far_z   = 200.0f;
+    cam->far_z   = 300.0f;
     cb_camera_update_vectors(cam);
 }
 

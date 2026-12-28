@@ -6,10 +6,9 @@
 #include "core/log.h"
 #include "platform/audio.h"
 
-#define CB_AUDIO_RATE       22050
+#define CB_AUDIO_RATE       44100
 #define CB_AUDIO_MAX_VOICES 8
-#define CB_AUDIO_HOLD_STEPS 3     /* ~7.35 kHz sample-and-hold lo-fi crunch */
-#define CB_AUDIO_QUANT_BITS 64.0f /* ~6-7 bit gritty 1998 DAC quantization  */
+#define CB_TWO_PI           6.28318530717958647692
 
 typedef struct cb_voice {
     cb_bool   active;
@@ -29,8 +28,6 @@ typedef struct cb_voice {
 static SDL_AudioDeviceID g_dev = 0;
 static cb_voice          g_voices[CB_AUDIO_MAX_VOICES];
 static u32               g_seed = 19981998U;
-static f32               g_hold_sample = 0.0f;
-static u32               g_hold_count  = 0U;
 
 static f32 cb_audio_rand_signed(u32 *state)
 {
@@ -89,7 +86,7 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
                 env = rem * rem;
             }
 
-            /* Two-step pitch jump for PS1 menu confirm/cancel/memcard chimes */
+            /* Two-step pitch jump for menu confirm/cancel/memory card chimes */
             if (vc->id == CB_SFX_MENU_SELECT ||
                 vc->id == CB_SFX_MENU_BACK ||
                 vc->id == CB_SFX_MEMCARD) {
@@ -103,13 +100,12 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
                 vc->phase -= 1.0f;
             }
 
-            /* Gritty PS1 square/triangle hybrid oscillator */
-            tone  = (vc->phase < 0.5f) ? 0.85f : -0.85f;
+            tone  = (f32)sin((double)vc->phase * CB_TWO_PI);
             noise = cb_audio_rand_signed(&vc->rng);
 
             s = tone * (1.0f - vc->noise_mix) + noise * vc->noise_mix;
 
-            /* 1-pole low-pass filter to warm up harsh aliasing */
+            /* 1-pole low-pass filter to soften the noise */
             vc->lp_state += vc->lp_alpha * (s - vc->lp_state);
             mix += vc->lp_state * env * vc->gain;
 
@@ -126,16 +122,7 @@ static void cb_audio_callback(void *userdata, Uint8 *stream, int len_bytes)
             mix = -0.95f;
         }
 
-        /* Real-time PS1 SPU sample-and-hold decimation + low-bit DAC quantization */
-        if (g_hold_count == 0U) {
-            g_hold_sample = (f32)floor((double)(mix * CB_AUDIO_QUANT_BITS + 0.5f)) / CB_AUDIO_QUANT_BITS;
-        }
-        g_hold_count += 1U;
-        if (g_hold_count >= CB_AUDIO_HOLD_STEPS) {
-            g_hold_count = 0U;
-        }
-
-        out[i] = (Sint16)(g_hold_sample * 28000.0f);
+        out[i] = (Sint16)(mix * 28000.0f);
     }
 }
 
@@ -145,9 +132,6 @@ cb_bool cb_audio_init(void)
     SDL_AudioSpec have;
 
     memset(g_voices, 0, sizeof(g_voices));
-    g_hold_sample = 0.0f;
-    g_hold_count  = 0U;
-
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         cb_log_warn("cb_audio_init: SDL audio unavailable (%s)", SDL_GetError());
         return CB_FALSE;
@@ -167,8 +151,7 @@ cb_bool cb_audio_init(void)
     }
 
     SDL_PauseAudioDevice(g_dev, 0);
-    cb_log_info("PS1 bit-crunched audio initialized (%d Hz, %d-step crush)",
-                (int)have.freq, (int)CB_AUDIO_HOLD_STEPS);
+    cb_log_info("Audio initialized (%d Hz)", (int)have.freq);
     return CB_TRUE;
 }
 
@@ -220,7 +203,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 62.0f  * jitter;
             vc->noise_mix = 0.72f;
             vc->gain      = 0.58f;
-            vc->lp_alpha  = 0.34f;
+            vc->lp_alpha  = 0.19f;
             break;
         case CB_SFX_PLACE:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.08f);
@@ -228,7 +211,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 110.0f * jitter;
             vc->noise_mix = 0.45f;
             vc->gain      = 0.50f;
-            vc->lp_alpha  = 0.42f;
+            vc->lp_alpha  = 0.24f;
             break;
         case CB_SFX_STEP:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.065f);
@@ -236,7 +219,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 58.0f  * jitter;
             vc->noise_mix = 0.65f;
             vc->gain      = 0.24f;
-            vc->lp_alpha  = 0.22f;
+            vc->lp_alpha  = 0.12f;
             break;
         case CB_SFX_JUMP:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.11f);
@@ -244,7 +227,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 340.0f * jitter;
             vc->noise_mix = 0.20f;
             vc->gain      = 0.34f;
-            vc->lp_alpha  = 0.38f;
+            vc->lp_alpha  = 0.21f;
             break;
         case CB_SFX_SPLASH:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.20f);
@@ -252,7 +235,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 90.0f  * jitter;
             vc->noise_mix = 0.90f;
             vc->gain      = 0.42f;
-            vc->lp_alpha  = 0.26f;
+            vc->lp_alpha  = 0.14f;
             break;
         case CB_SFX_MENU_MOVE:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.045f);
@@ -260,7 +243,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 640.0f;
             vc->noise_mix = 0.05f;
             vc->gain      = 0.28f;
-            vc->lp_alpha  = 0.55f;
+            vc->lp_alpha  = 0.33f;
             break;
         case CB_SFX_MENU_SELECT:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.12f);
@@ -268,7 +251,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 780.0f;
             vc->noise_mix = 0.04f;
             vc->gain      = 0.34f;
-            vc->lp_alpha  = 0.55f;
+            vc->lp_alpha  = 0.33f;
             break;
         case CB_SFX_MENU_BACK:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.11f);
@@ -276,7 +259,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 280.0f;
             vc->noise_mix = 0.06f;
             vc->gain      = 0.32f;
-            vc->lp_alpha  = 0.48f;
+            vc->lp_alpha  = 0.28f;
             break;
         case CB_SFX_MEMCARD:
             vc->len       = (u32)(CB_AUDIO_RATE * 0.18f);
@@ -284,7 +267,7 @@ void cb_audio_play(cb_sfx_id id)
             vc->freq_end  = 720.0f;
             vc->noise_mix = 0.12f;
             vc->gain      = 0.35f;
-            vc->lp_alpha  = 0.50f;
+            vc->lp_alpha  = 0.29f;
             break;
         default:
             vc->active = CB_FALSE;

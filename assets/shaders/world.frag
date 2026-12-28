@@ -44,11 +44,11 @@ void main()
 
     vec3 color = tex.rgb * v_light;
 
-    /* Classic 1998 linear distance fog blending into the sky */
+    /* Linear distance fog blending into the sky */
     float fog = clamp((v_dist - u_fog_start) / max(u_fog_end - u_fog_start, 0.001), 0.0, 1.0);
     color = mix(color, u_fog_color, fog);
 
-    /* Extreme 1998 hardware ordered Bayer dithering + low-bit color quantization */
+    /* Retro shaders: ordered Bayer dithering + low-bit color quantization */
     if (u_dither_params.x > 0.0) {
         float levels   = u_dither_params.x;
         float px_scale = u_dither_params.y;
