@@ -5,8 +5,10 @@ SDL_CFLAGS := $(patsubst -I%,-isystem %,$(shell sdl2-config --cflags))
 SDL_LIBS   := $(shell sdl2-config --libs)
 
 ifeq ($(UNAME_S),Darwin)
-    GL_LIBS := -framework OpenGL
+    PLATFORM := mac
+    GL_LIBS := -framework OpenGL -framework AudioToolbox
 else
+    PLATFORM := linux
     GL_LIBS := -lGL
 endif
 
@@ -17,7 +19,7 @@ BUILD_DIR := build
 OBJ_DIR   := $(BUILD_DIR)/obj
 TARGET    := $(BUILD_DIR)/cblock
 
-SRCS := $(wildcard src/*.c src/*/*.c)
+SRCS := $(wildcard src/*.c src/*/*.c src/platform/$(PLATFORM)/*.c)
 OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 
 .PHONY: all run test clean debug release padprobe
