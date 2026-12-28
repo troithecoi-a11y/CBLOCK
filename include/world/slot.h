@@ -12,6 +12,9 @@ typedef enum cb_slot_result {
     CB_SLOT_CREATED_UNSAVED /* new world is in memory but could not be saved */
 } cb_slot_result;
 
+/* A different seed on every call, and from one launch to the next. */
+u32 cb_world_new_seed(void);
+
 /* Load the save at path, or generate a new world from seed when there is no
  * file there (or force_new is set). */
 cb_slot_result cb_world_open_slot(cb_world *world, const char *path,

@@ -1,26 +1,66 @@
 #include <errno.h>
 #include <stdio.h>
+#include <time.h>
 
 #include "world/block.h"
 #include "world/save.h"
 #include "world/slot.h"
 #include "world/worldgen.h"
 
-static cb_vec3 cb_find_spawn_point(const cb_world *world)
+u32 cb_world_new_seed(void)
 {
-    s32 sx;
-    s32 sz;
-    s32 y;
+    static u32 calls = 0U;
+    u32 x;
 
-    sx = CB_WORLD_SIZE_X / 2;
-    sz = CB_WORLD_SIZE_Z / 2;
+    /* Wall clock for launch to launch, a counter for calls within a second.
+     * Each step is reversible, so different inputs stay different. */
+    calls += 1U;
+    x  = (u32)time(NULL) * 2654435761U + (u32)clock() * 40503U + calls;
+    x ^= x >> 16;
+    x *= 0x7FEB352DU;
+    x ^= x >> 15;
+    return x;
+}
+
+/* Feet position on top of the column, if that is not under water. */
+static cb_bool cb_dry_spawn(const cb_world *world, s32 sx, s32 sz, cb_vec3 *out)
+{
+    s32 y;
 
     for (y = CB_WORLD_SIZE_Y - 2; y >= 1; --y) {
         if (cb_block_is_solid(cb_world_get_block(world, sx, y, sz))) {
-            return cb_vec3_make((f32)sx + 0.5f, (f32)(y + 1) + 0.05f, (f32)sz + 0.5f);
+            if (cb_world_get_block(world, sx, y + 1, sz) == (u8)CB_BLOCK_WATER) {
+                return CB_FALSE;
+            }
+            *out = cb_vec3_make((f32)sx + 0.5f, (f32)(y + 1) + 0.05f, (f32)sz + 0.5f);
+            return CB_TRUE;
         }
     }
-    return cb_vec3_make((f32)sx + 0.5f, (f32)(CB_SEA_LEVEL + 4), (f32)sz + 0.5f);
+    return CB_FALSE;
+}
+
+/* The dry column nearest the middle of the map. */
+static cb_vec3 cb_find_spawn_point(const cb_world *world)
+{
+    const s32 mx = CB_WORLD_SIZE_X / 2;
+    const s32 mz = CB_WORLD_SIZE_Z / 2;
+    cb_vec3 spawn;
+    s32 r;
+    s32 dx;
+    s32 dz;
+
+    for (r = 0; r < CB_WORLD_SIZE_X / 2; ++r) {
+        for (dz = -r; dz <= r; ++dz) {
+            for (dx = -r; dx <= r; ++dx) {
+                if ((dx == -r || dx == r || dz == -r || dz == r) &&
+                    cb_dry_spawn(world, mx + dx, mz + dz, &spawn)) {
+                    return spawn;
+                }
+            }
+        }
+    }
+    /* All sea: start above the surface */
+    return cb_vec3_make((f32)mx + 0.5f, (f32)(CB_SEA_LEVEL + 4), (f32)mz + 0.5f);
 }
 
 /* Only a missing file counts as empty; anything else may hold a world. */

@@ -84,7 +84,7 @@ static cb_bool cb_load_or_create_slot(cb_window *win,
     cb_show_loading_bar(win, hud, atlas, title, 0.15f, bg_seed);
 
     result = cb_world_open_slot(world, g_slot_paths[slot_idx], force_new,
-                                1998U + (u32)slot_idx * 77U, &spawn_pos);
+                                cb_world_new_seed(), &spawn_pos);
     if (result == CB_SLOT_UNREADABLE) {
         cb_toast_show(toast, g_damaged_text[slot_idx]);
         return CB_FALSE;

@@ -711,6 +711,42 @@ static void test_far_to_near(void)
     CHECK(order[0] == 1U && order[1] == 3U && order[2] == 0U && order[3] == 2U);
 }
 
+static void test_new_world_seeds(void)
+{
+    const char *path = "build/test_seed.cblk";
+    cb_world world;
+    cb_vec3 spawn;
+    u32 seeds[50];
+    u32 seed;
+    int repeats;
+    int wet;
+    int i;
+    int j;
+
+    repeats = 0;
+    for (i = 0; i < 50; ++i) {
+        seeds[i] = cb_world_new_seed();
+        for (j = 0; j < i; ++j) {
+            repeats += (seeds[i] == seeds[j]) ? 1 : 0;
+        }
+    }
+    CHECK(repeats == 0);
+
+    /* Whatever the seed, the player starts on dry land */
+    CHECK(cb_world_init(&world, 1U));
+    wet = 0;
+    for (seed = 1U; seed <= 40U; ++seed) {
+        CHECK(cb_world_open_slot(&world, path, CB_TRUE, seed, &spawn) == CB_SLOT_CREATED);
+        if (cb_world_get_block(&world, (s32)spawn.x, (s32)spawn.y, (s32)spawn.z) ==
+            (u8)CB_BLOCK_WATER) {
+            ++wet;
+        }
+    }
+    CHECK(wet == 0);
+    remove(path);
+    cb_world_destroy(&world);
+}
+
 int main(void)
 {
     test_math();
@@ -735,6 +771,7 @@ int main(void)
     test_retro_levels();
     test_ui_margins();
     test_far_to_near();
+    test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
     return (g_tests_failed == 0) ? 0 : 1;
