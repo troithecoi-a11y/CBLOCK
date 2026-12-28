@@ -66,6 +66,36 @@ static void *cb_audio_run(void *unused)
     return NULL;
 }
 
+/* ALSA's default is to start playing only once the buffer is full. The sound
+ * thread waits for a whole period of room before it writes, so the last part
+ * may never be filled and nothing would ever play. Start one period short. */
+static int cb_audio_start_early(void)
+{
+    snd_pcm_sw_params_t *sw;
+    snd_pcm_uframes_t buffer;
+    snd_pcm_uframes_t period;
+    int err;
+
+    err = snd_pcm_get_params(g_pcm, &buffer, &period);
+    if (err < 0) {
+        return err;
+    }
+    err = snd_pcm_sw_params_malloc(&sw);
+    if (err < 0) {
+        return err;
+    }
+    err = snd_pcm_sw_params_current(g_pcm, sw);
+    if (err >= 0) {
+        err = snd_pcm_sw_params_set_start_threshold(g_pcm, sw,
+                  (buffer > period) ? buffer - period : 1UL);
+    }
+    if (err >= 0) {
+        err = snd_pcm_sw_params(g_pcm, sw);
+    }
+    snd_pcm_sw_params_free(sw);
+    return err;
+}
+
 cb_bool cb_audio_init(void)
 {
     int err;
@@ -77,6 +107,9 @@ cb_bool cb_audio_init(void)
         err = snd_pcm_set_params(g_pcm, SND_PCM_FORMAT_S16,
                                  SND_PCM_ACCESS_RW_INTERLEAVED, 1U,
                                  CB_AUDIO_RATE, 1, CB_AUDIO_LATENCY_US);
+    }
+    if (err >= 0) {
+        err = cb_audio_start_early();
     }
     if (err < 0) {
         cb_log_warn("cb_audio_init: no sound (%s)", snd_strerror(err));
