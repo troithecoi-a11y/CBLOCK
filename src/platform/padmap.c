@@ -114,6 +114,54 @@ cb_bool cb_padmap_is_gamepad(const u8 *key_bits, size_t len)
                ? CB_TRUE : CB_FALSE;
 }
 
+#define CB_HID_PAGE_DESKTOP 1U
+#define CB_HID_PAGE_BUTTON  9U
+
+static const cb_mac_pad_model g_mac_models[] = {
+    /* Sony's PlayStation 3 pad and knockoffs that report as one. Usages in
+     * cb_pad_button order. */
+    { 0x054CU, 0x0268U, "PS3 Controller",
+      { 15, 14, 13, 16, 11, 12, 9, 10, 5, 7, 8, 6, 4, 1 },
+      48, 49, 50, 53 }
+};
+
+const cb_mac_pad_model *cb_padmap_mac_model(u32 vendor, u32 product)
+{
+    size_t i;
+
+    for (i = 0U; i < sizeof(g_mac_models) / sizeof(g_mac_models[0]); ++i) {
+        if (g_mac_models[i].vendor == vendor &&
+            g_mac_models[i].product == product) {
+            return &g_mac_models[i];
+        }
+    }
+    return NULL;
+}
+
+void cb_padmap_mac(cb_pad_state *s, const cb_mac_pad_model *m,
+                   u32 page, u32 usage, s32 value, s32 min, s32 max)
+{
+    int i;
+
+    if (page == CB_HID_PAGE_BUTTON) {
+        for (i = 0; i < CB_PAD_COUNT; ++i) {
+            if (m->button[i] == usage) {
+                s->button[i] = value ? CB_TRUE : CB_FALSE;
+            }
+        }
+    } else if (page == CB_HID_PAGE_DESKTOP) {
+        if (usage == m->lx) {
+            s->lx = cb_padmap_stick(value, min, max);
+        } else if (usage == m->ly) {
+            s->ly = cb_padmap_stick(value, min, max);
+        } else if (usage == m->rx) {
+            s->rx = cb_padmap_stick(value, min, max);
+        } else if (usage == m->ry) {
+            s->ry = cb_padmap_stick(value, min, max);
+        }
+    }
+}
+
 void cb_padmap_apply(const cb_pad_state *s)
 {
     int i;

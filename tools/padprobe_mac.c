@@ -172,9 +172,12 @@ static void ask(const char *what)
         for (i = 0; i < g_count; ++i) {
             double m = moved(&g_el[i]);
 
-            /* Prefer a button over the pressure axis that moves with it */
-            if (m > most || (m > 0.3 && g_el[i].page == 9U &&
-                             best >= 0 && g_el[best].page != 9U)) {
+            /* Buttons first: pressure bytes move along with them */
+            if (m > 0.3 && g_el[i].page == 9U) {
+                best = i;
+                break;
+            }
+            if (m > most && m <= 1.0) {
                 most = m;
                 best = i;
             }

@@ -29,6 +29,25 @@ void    cb_padmap_xpad(cb_pad_state *s, u32 type, u32 code, s32 value,
 /* Whether a Linux device's key bitmap is that of a gamepad. */
 cb_bool cb_padmap_is_gamepad(const u8 *key_bits, size_t len);
 
+/* How one controller model numbers its controls on macOS: HID button usages,
+ * and generic desktop usages for the sticks. */
+typedef struct cb_mac_pad_model {
+    u32         vendor;
+    u32         product;
+    const char *name;
+    u8          button[CB_PAD_COUNT];
+    u8          lx;
+    u8          ly;
+    u8          rx;
+    u8          ry;
+} cb_mac_pad_model;
+
+/* NULL for a controller that has not been recorded. */
+const cb_mac_pad_model *cb_padmap_mac_model(u32 vendor, u32 product);
+/* One HID value from that controller. */
+void    cb_padmap_mac(cb_pad_state *s, const cb_mac_pad_model *m,
+                      u32 page, u32 usage, s32 value, s32 min, s32 max);
+
 /* Hand the state to the input module. */
 void    cb_padmap_apply(const cb_pad_state *s);
 

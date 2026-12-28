@@ -1003,6 +1003,53 @@ static void test_padmap(void)
     CHECK(!cb_padmap_is_gamepad(bits, 0x130U / 8U));
 }
 
+static void test_padmap_mac(void)
+{
+    static const struct { u32 usage; int button; } keys[] = {
+        { 15U, CB_PAD_CROSS }, { 14U, CB_PAD_CIRCLE },
+        { 16U, CB_PAD_SQUARE }, { 13U, CB_PAD_TRIANGLE },
+        { 11U, CB_PAD_L1 }, { 12U, CB_PAD_R1 },
+        { 9U, CB_PAD_L2 }, { 10U, CB_PAD_R2 },
+        { 5U, CB_PAD_UP }, { 6U, CB_PAD_RIGHT },
+        { 7U, CB_PAD_DOWN }, { 8U, CB_PAD_LEFT },
+        { 4U, CB_PAD_START }, { 1U, CB_PAD_SELECT }
+    };
+    const cb_mac_pad_model *m;
+    cb_pad_state s;
+    size_t i;
+
+    CHECK(cb_padmap_mac_model(0U, 0U) == NULL);
+    CHECK(cb_padmap_mac_model(0x054CU, 0x0269U) == NULL);
+    m = cb_padmap_mac_model(0x054CU, 0x0268U);
+    CHECK(m != NULL);
+    if (!m) {
+        return;
+    }
+    for (i = 0U; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        memset(&s, 0, sizeof(s));
+        cb_padmap_mac(&s, m, 9U, keys[i].usage, 1, 0, 1);
+        CHECK(only_button(&s, keys[i].button));
+        cb_padmap_mac(&s, m, 9U, keys[i].usage, 0, 0, 1);
+        CHECK(only_button(&s, -1));
+    }
+
+    memset(&s, 0, sizeof(s));
+    cb_padmap_mac(&s, m, 1U, 48U, 255, 0, 255);
+    cb_padmap_mac(&s, m, 1U, 49U, 255, 0, 255);
+    cb_padmap_mac(&s, m, 1U, 50U, 0, 0, 255);
+    cb_padmap_mac(&s, m, 1U, 53U, 253, 0, 255);
+    CHECK(s.lx == 1.0f && s.ly == 1.0f && s.rx == -1.0f && s.ry > 0.9f);
+    cb_padmap_mac(&s, m, 1U, 48U, 128, 0, 255);
+    CHECK(s.lx == 0.0f);
+
+    /* Unmapped controls change nothing: L3, the PS button, pressure bytes */
+    memset(&s, 0, sizeof(s));
+    cb_padmap_mac(&s, m, 9U, 2U, 1, 0, 1);
+    cb_padmap_mac(&s, m, 9U, 17U, 1, 0, 1);
+    cb_padmap_mac(&s, m, 1U, 1U, 255, 0, 255);
+    CHECK(only_button(&s, -1) && s.lx == 0.0f && s.ry == 0.0f);
+}
+
 int main(void)
 {
     test_math();
@@ -1031,6 +1078,7 @@ int main(void)
     test_shipped_pngs();
     test_synth();
     test_padmap();
+    test_padmap_mac();
     test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
