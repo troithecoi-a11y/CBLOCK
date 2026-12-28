@@ -1,18 +1,18 @@
 CC      := cc
 UNAME_S := $(shell uname -s)
 
-# macOS still builds against SDL2; Linux uses only system libraries
+# Each system links only what it ships with
 ifeq ($(UNAME_S),Darwin)
-    PLATFORM  := mac
-    SYS_CFLAGS := $(patsubst -I%,-isystem %,$(shell sdl2-config --cflags))
-    SYS_LIBS   := $(shell sdl2-config --libs) -framework OpenGL -framework AudioToolbox
-    SKIP_SRCS  :=
+    PLATFORM   := mac
+    SYS_CFLAGS :=
+    SYS_LIBS   := -framework Cocoa -framework OpenGL -framework AudioToolbox \
+                  -framework IOKit -framework CoreFoundation \
+                  -framework CoreGraphics -framework CoreVideo -lobjc
     TEST_EXTRA :=
 else
-    PLATFORM  := linux
+    PLATFORM   := linux
     SYS_CFLAGS := -D_DEFAULT_SOURCE
     SYS_LIBS   := -lGL -lX11 -lasound -lpthread
-    SKIP_SRCS  := src/platform/window.c
     TEST_EXTRA := src/platform/linux/glload.c
 endif
 
@@ -23,7 +23,7 @@ BUILD_DIR := build
 OBJ_DIR   := $(BUILD_DIR)/obj
 TARGET    := $(BUILD_DIR)/cblock
 
-SRCS := $(filter-out $(SKIP_SRCS),$(wildcard src/*.c src/*/*.c src/platform/$(PLATFORM)/*.c))
+SRCS := $(wildcard src/*.c src/*/*.c src/platform/$(PLATFORM)/*.c)
 OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 
 .PHONY: all run test clean debug release padprobe

@@ -27,6 +27,7 @@ The game may use only what the operating system provides:
 | --- | --- | --- |
 | Window | Cocoa | Xlib |
 | OpenGL | OpenGL framework | libGL (GLX) |
+| VSync timing | CoreVideo display link | GLX swap control |
 | Sound | AudioToolbox (Audio Queue) | ALSA |
 | Controller | IOKit HID | evdev (`/dev/input`) |
 
