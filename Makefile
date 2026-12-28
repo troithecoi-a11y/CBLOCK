@@ -30,7 +30,7 @@ TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c
                src/world/block.c src/world/chunk.c src/world/raycast.c \
                src/world/save.c src/world/world.c src/world/worldgen.c \
                src/world/slot.c src/core/time.c \
-               src/ui/menu.c src/ui/flow.c src/platform/input.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c src/gfx/view.c
+               src/ui/menu.c src/ui/flow.c src/platform/input.c src/platform/synth.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c src/gfx/view.c
 
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)

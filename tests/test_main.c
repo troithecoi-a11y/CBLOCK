@@ -17,6 +17,7 @@
 #include "ui/menu.h"
 #include "ui/flow.h"
 #include "platform/input.h"
+#include "platform/synth.h"
 #include "ui/toast.h"
 #include "ui/card.h"
 #include "ui/picker.h"
@@ -874,6 +875,57 @@ static void test_shipped_pngs(void)
     check_png("assets/fonts/font8x8.png", 24624U);
 }
 
+static cb_bool all_silent(const s16 *x, u32 n)
+{
+    u32 i;
+
+    for (i = 0U; i < n; ++i) {
+        if (x[i] != 0) {
+            return CB_FALSE;
+        }
+    }
+    return CB_TRUE;
+}
+
+static void test_synth(void)
+{
+    static s16 buf[CB_AUDIO_RATE];
+    cb_synth synth;
+    u32 i;
+    int id;
+    cb_bool in_range = CB_TRUE;
+
+    cb_synth_reset(&synth);
+    cb_synth_render(&synth, buf, 512U);
+    CHECK(all_silent(buf, 512U));
+
+    cb_synth_play(&synth, CB_SFX_BREAK);
+    cb_synth_render(&synth, buf, 512U);
+    CHECK(!all_silent(buf, 512U));
+    cb_synth_render(&synth, buf, CB_AUDIO_RATE);
+    cb_synth_render(&synth, buf, 512U);
+    CHECK(all_silent(buf, 512U));
+
+    /* More effects than voices */
+    for (id = CB_SFX_NONE + 1; id < CB_SFX_COUNT; ++id) {
+        cb_synth_play(&synth, (cb_sfx_id)id);
+    }
+    cb_synth_render(&synth, buf, 4096U);
+    for (i = 0U; i < 4096U; ++i) {
+        if (buf[i] > 26600 || buf[i] < -26600) {
+            in_range = CB_FALSE;
+        }
+    }
+    CHECK(in_range);
+    CHECK(!all_silent(buf, 4096U));
+
+    cb_synth_reset(&synth);
+    cb_synth_play(&synth, CB_SFX_NONE);
+    cb_synth_play(&synth, CB_SFX_COUNT);
+    cb_synth_render(&synth, buf, 512U);
+    CHECK(all_silent(buf, 512U));
+}
+
 int main(void)
 {
     test_math();
@@ -900,6 +952,7 @@ int main(void)
     test_far_to_near();
     test_inflate();
     test_shipped_pngs();
+    test_synth();
     test_new_world_seeds();
 
     printf("CBLOCK C89 Tests: %d checks, %d failed\n", g_tests_run, g_tests_failed);
