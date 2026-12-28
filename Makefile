@@ -16,7 +16,7 @@ else
     TEST_EXTRA := src/platform/linux/glload.c
 endif
 
-CFLAGS  := -std=c89 -pedantic -Wall -Wextra -Iinclude -Ithird_party $(SYS_CFLAGS)
+CFLAGS  := -std=c89 -pedantic -Wall -Wextra -Werror=implicit-function-declaration -Iinclude -Ithird_party $(SYS_CFLAGS)
 LDFLAGS := $(SYS_LIBS) -lm
 
 BUILD_DIR := build
