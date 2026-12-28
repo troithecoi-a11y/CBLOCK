@@ -1,6 +1,6 @@
 # CBLOCK
 
-A Minecraft Classic style block-building game written from scratch in strict C89, with SDL2 and OpenGL 3.3. It is played with a game controller, laid out like a PlayStation 1 pad.
+A Minecraft Classic style block-building game written from scratch in strict C89, with OpenGL 3.3 and nothing beyond what the operating system provides. It is played with a game controller, laid out like a PlayStation 1 pad.
 
 Current version: **CBLOCK ALPHA 0.1.0**
 
@@ -34,24 +34,41 @@ Current version: **CBLOCK ALPHA 0.1.0**
 
 ## Requirements
 
-- **macOS.** This is the only platform the game has been built and run on.
-- A C compiler and `make` (Xcode Command Line Tools)
-- SDL2
-- zlib (included with macOS)
-- A controller that SDL2 recognises as a game controller
+No third-party libraries. The game uses only the C library and what the system ships with.
 
-Linux and Windows are not supported yet. The Makefile has a Linux link line, but [`third_party/cb_gl.h`](third_party/cb_gl.h) does not load OpenGL 3.3 functions outside macOS.
+| | macOS | Linux |
+| --- | --- | --- |
+| Status | Built and run on an Apple silicon Mac | **New and not yet tested** |
+| Window and drawing | Cocoa, OpenGL | X11, OpenGL (GLX) |
+| Sound | Audio Queue | ALSA |
+| Controller | IOKit HID | evdev |
+
+On Linux, Wayland desktops run the game through XWayland. Windows is not supported.
+
+### Controllers
+
+| System | Controller |
+| --- | --- |
+| macOS | PlayStation 3 pads that report as Sony's (vendor `054c`, product `0268`), including knockoffs |
+| Linux | Xbox-style pads using the `xpad` driver, such as the Hyperkin Duchess (not yet tested) |
+
+Other controllers are not recognised yet, or may have buttons swapped. On macOS, `make padprobe && ./build/padprobe` records how a controller reports its buttons, ready to add to [`src/platform/padmap.c`](src/platform/padmap.c).
 
 ## Getting started
 
-Install the tools and SDL2 (using [Homebrew](https://brew.sh)):
+On macOS, install the Command Line Tools:
 
 ```sh
 xcode-select --install
-brew install sdl2
 ```
 
-Clone, build and run:
+On Ubuntu, Zorin OS and similar, install the build tools and system development packages:
+
+```sh
+sudo apt install git build-essential libx11-dev libgl-dev libasound2-dev
+```
+
+Then clone, build and run:
 
 ```sh
 git clone https://github.com/troithecoi-a11y/CBLOCK.git
@@ -187,7 +204,8 @@ CBLOCK/
 │   ├── shaders/      GLSL shaders
 │   └── textures/     Block atlas, button icons, individual tiles
 ├── tests/            Unit tests
-├── third_party/      OpenGL header wrapper
+├── third_party/      OpenGL header wrapper (the project's own)
+├── tools/            Controller probe
 ├── documents/        Roadmap, developer index, notes, designs and plans
 └── Makefile
 ```
@@ -202,7 +220,7 @@ The game draws blocks from `assets/textures/atlas.png`. Editing a file in `asset
 - **Lighting:** faces below the sky in each column are shaded, with a different brightness per face direction. Distant terrain fades into fog.
 - **Physics:** Q16.16 fixed-point movement and box collision on a 60 Hz fixed step, with rendering interpolated between steps.
 - **Save format:** a `CBLK` header (version, seed, world size, position) followed by the blocks, run-length encoded.
-- **Textures:** PNG files are read by the game's own loader, using zlib for decompression.
+- **Textures:** PNG files are read and decompressed by the game's own code.
 
 More detail is in [`documents/`](documents/), starting with the [roadmap](documents/ROADMAP.md).
 
