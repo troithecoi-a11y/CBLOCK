@@ -25,12 +25,11 @@
 
 #define CB_MEMCARD_SLOTS 3
 #define CB_HINT_SECONDS 8.0 /* in-game hint bar after a world opens */
-#define CB_MIN_FRAME_DT (1.0 / 240.0)
 
 enum { CB_TITLE_PLAY, CB_TITLE_CARD, CB_TITLE_SETTINGS, CB_TITLE_QUIT, CB_TITLE_COUNT };
 enum { CB_PAUSE_RESUME, CB_PAUSE_SAVE, CB_PAUSE_CONTROLS, CB_PAUSE_CARD,
        CB_PAUSE_SETTINGS, CB_PAUSE_TITLE, CB_PAUSE_COUNT };
-enum { CB_SET_SHADERS, CB_SET_DEBUG, CB_SET_BACK, CB_SET_COUNT };
+enum { CB_SET_SHADERS, CB_SET_VSYNC, CB_SET_DEBUG, CB_SET_BACK, CB_SET_COUNT };
 
 static const char *g_slot_paths[CB_MEMCARD_SLOTS] = {
     CB_DEFAULT_SAVE_PATH,
@@ -201,7 +200,7 @@ int main(void)
     cfg.title  = "CBLOCK";
     cfg.width  = 800;
     cfg.height = 600;
-    cfg.vsync  = CB_TRUE;
+    cfg.vsync  = CB_FALSE;
 
     win = cb_window_init(&cfg);
     if (!win) {
@@ -235,14 +234,12 @@ int main(void)
     while (!cb_window_should_close(win)) {
         s32 win_w;
         s32 win_h;
-        f64 frame_start;
         cb_bool nav_up;
         cb_bool nav_down;
         cb_bool nav_left;
         cb_bool nav_right;
         cb_menu_input menu_in;
 
-        frame_start = cb_time_now();
         cb_clock_begin_frame(&clk);
         cb_window_poll(win);
         cb_window_get_size(win, &win_w, &win_h);
@@ -520,6 +517,7 @@ int main(void)
             sprintf(shader_lbl, "RETRO SHADERS: %s",
                     cb_retro_name(renderer.retro_mode));
             labels[CB_SET_SHADERS] = shader_lbl;
+            labels[CB_SET_VSYNC]  = cb_window_vsync(win) ? "VSYNC: ON" : "VSYNC: OFF";
             labels[CB_SET_DEBUG]  = debug_open ? "DEBUG INFO: ON" : "DEBUG INFO: OFF";
             labels[CB_SET_BACK]   = "BACK";
 
@@ -533,6 +531,8 @@ int main(void)
             } else if (ev == CB_MENU_SELECT) {
                 if (settings_menu.cursor == CB_SET_SHADERS) {
                     cb_renderer_cycle_retro_mode(&renderer);
+                } else if (settings_menu.cursor == CB_SET_VSYNC) {
+                    cb_window_set_vsync(win, cb_window_vsync(win) ? CB_FALSE : CB_TRUE);
                 } else if (settings_menu.cursor == CB_SET_DEBUG) {
                     debug_open = !debug_open;
                 } else {
@@ -668,10 +668,9 @@ int main(void)
             cb_window_swap(win);
         }
 
-        /* Vsync paces the game; this only stops a busy loop where it is ignored
-         * (a minimised window, for one). */
-        if (cb_time_now() - frame_start < CB_MIN_FRAME_DT) {
-            cb_window_sleep_ms(2U);
+        /* The frame rate is uncapped; rest only while nothing can be seen */
+        if (cb_window_is_minimized(win)) {
+            cb_window_sleep_ms(16U);
         }
     }
 

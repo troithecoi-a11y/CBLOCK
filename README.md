@@ -15,6 +15,7 @@ Current version: **CBLOCK ALPHA 0.1.0**
 - [Playing the game](#playing-the-game)
 - [Saving and memory card slots](#saving-and-memory-card-slots)
 - [Retro shaders](#retro-shaders)
+- [VSync and frame rate](#vsync-and-frame-rate)
 - [Development](#development)
 - [Project layout](#project-layout)
 - [How it works](#how-it-works)
@@ -143,6 +144,10 @@ Off by default. Press Square while playing, or use **Settings**, to cycle throug
 | Light | 270-line picture, slight vertex wobble, texture warping and dithering |
 | Medium | 240-line picture with stronger effects |
 | Heavy | 192-line picture with the strongest effects |
+
+## VSync and frame rate
+
+The frame rate is uncapped by default. Turn **VSync** on under **Settings** to match your screen's refresh rate, which stops tearing and uses less power. The choice is not remembered between launches. The game runs at the same speed either way.
 
 ## Development
 

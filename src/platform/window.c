@@ -13,6 +13,7 @@ struct cb_window {
     s32                 width;
     s32                 height;
     cb_bool             should_close;
+    cb_bool             vsync;
     cb_resize_fn        resize_fn;
     void               *resize_user_data;
 };
@@ -107,6 +108,23 @@ static void cb_window_poll_pad(cb_window *win)
     cb_input_set_pad_sticks(lx, ly, rx, ry);
 }
 
+void cb_window_set_vsync(cb_window *win, cb_bool on)
+{
+    if (!win) {
+        return;
+    }
+    if (SDL_GL_SetSwapInterval(on ? 1 : 0) != 0) {
+        cb_log_warn("Could not change vsync: %s", SDL_GetError());
+        return;
+    }
+    win->vsync = on;
+}
+
+cb_bool cb_window_vsync(const cb_window *win)
+{
+    return win ? win->vsync : CB_FALSE;
+}
+
 cb_window *cb_window_init(const cb_window_config *cfg)
 {
     cb_window *win;
@@ -174,7 +192,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
         return NULL;
     }
 
-    SDL_GL_SetSwapInterval((cfg && cfg->vsync) ? 1 : 0);
+    cb_window_set_vsync(win, (cfg && cfg->vsync) ? CB_TRUE : CB_FALSE);
 
     SDL_GL_GetDrawableSize(win->handle, &draw_w, &draw_h);
     win->width        = (s32)draw_w;
@@ -293,6 +311,13 @@ void cb_window_set_resize_callback(cb_window *win, cb_resize_fn fn, void *user_d
     }
     win->resize_fn = fn;
     win->resize_user_data = user_data;
+}
+
+cb_bool cb_window_is_minimized(const cb_window *win)
+{
+    return (win && (SDL_GetWindowFlags(win->handle) &
+                    (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)))
+               ? CB_TRUE : CB_FALSE;
 }
 
 void cb_window_sleep_ms(u32 ms)
