@@ -22,5 +22,8 @@ void cb_ui_open(cb_ui_flow *f, cb_ui_screen next);
 void cb_ui_back(cb_ui_flow *f, cb_bool world_loaded);
 /* The Start button: PLAYING <-> PAUSE only. */
 void cb_ui_start(cb_ui_flow *f);
+/* Call every frame: without a controller PLAYING becomes PAUSE. Returns
+ * whether it just did. Plugging one back in does not resume. */
+cb_bool cb_ui_pad_check(cb_ui_flow *f, cb_bool connected);
 
 #endif /* CBLOCK_UI_FLOW_H */

@@ -706,6 +706,33 @@ static void test_retro_levels(void)
     CHECK(p.jitter_x > 240.0f);
 }
 
+static void test_ui_pad_lost(void)
+{
+    static const cb_ui_screen menus[5] = {
+        CB_UI_TITLE, CB_UI_PAUSE, CB_UI_CONTROLS, CB_UI_MEMORY_CARD, CB_UI_SETTINGS
+    };
+    cb_ui_flow f;
+    int i;
+
+    f.return_to = CB_UI_TITLE;
+    f.screen    = CB_UI_PLAYING;
+    CHECK(!cb_ui_pad_check(&f, CB_TRUE));
+    CHECK(f.screen == CB_UI_PLAYING);
+    CHECK(cb_ui_pad_check(&f, CB_FALSE));
+    CHECK(f.screen == CB_UI_PAUSE);
+
+    /* Still gone, then back: stays paused until the player resumes */
+    CHECK(!cb_ui_pad_check(&f, CB_FALSE));
+    CHECK(!cb_ui_pad_check(&f, CB_TRUE));
+    CHECK(f.screen == CB_UI_PAUSE);
+
+    for (i = 0; i < 5; ++i) {
+        f.screen = menus[i];
+        CHECK(!cb_ui_pad_check(&f, CB_FALSE));
+        CHECK(f.screen == menus[i]);
+    }
+}
+
 static void test_ui_margins(void)
 {
     f32 mx;
@@ -1443,6 +1470,7 @@ int main(void)
     test_clock_reset_drops_paused_time();
     test_menu();
     test_ui_flow();
+    test_ui_pad_lost();
     test_held_buttons_are_consumed();
     test_toast_and_slot_save();
     test_card();
