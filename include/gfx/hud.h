@@ -7,8 +7,7 @@
 #include "gfx/texture.h"
 #include "ui/icons.h"
 #include "ui/picker.h"
-
-#define CB_HOTBAR_SLOTS 5
+#include "world/hotbar.h"
 
 /* All UI is laid out on this canvas, centred in the window (see cb_ui_margins). */
 #define CB_UI_W 800

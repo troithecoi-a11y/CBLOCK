@@ -3,6 +3,7 @@
 
 #include "core/math.h"
 #include "core/types.h"
+#include "world/hotbar.h"
 #include "world/world.h"
 
 typedef enum cb_slot_result {
@@ -19,15 +20,17 @@ u32 cb_world_new_seed(void);
  * file there (or force_new is set). */
 cb_slot_result cb_world_open_slot(cb_world *world, const char *path,
                                   cb_bool force_new, u32 seed,
-                                  cb_vec3 *out_spawn);
+                                  cb_vec3 *out_spawn, cb_hotbar *out_hotbar);
 
 /* Save into a slot; *playing_slot moves to it only if the save worked. */
-cb_bool cb_slot_save(const cb_world *world, cb_vec3 pos, const char *path,
-                     s32 slot, s32 *playing_slot);
+cb_bool cb_slot_save(const cb_world *world, cb_vec3 pos,
+                     const cb_hotbar *hotbar, const char *path, s32 slot,
+                     s32 *playing_slot);
 
 /* Save on the way out. Returns CB_FALSE once if the save fails, setting
  * *warned; with *warned already set the player may leave anyway. */
-cb_bool cb_slot_quit(const cb_world *world, cb_vec3 pos, const char *path,
+cb_bool cb_slot_quit(const cb_world *world, cb_vec3 pos,
+                     const cb_hotbar *hotbar, const char *path,
                      cb_bool *warned, cb_bool *saved);
 
 /* A save file (readable or not) is present at path. */

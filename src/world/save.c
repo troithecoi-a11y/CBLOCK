@@ -60,6 +60,35 @@ static cb_bool cb_save_spawn_ok(f32 v)
     return (v > -CB_SAVE_SPAWN_MAX && v < CB_SAVE_SPAWN_MAX) ? CB_TRUE : CB_FALSE;
 }
 
+static const u8 g_hotbar_tag[4] = { (u8)'H', (u8)'B', (u8)'A', (u8)'R' };
+
+static cb_bool cb_write_hotbar(FILE *fp, const cb_hotbar *hotbar)
+{
+    u8 b[CB_SAVE_HOTBAR_BYTES];
+
+    memcpy(b, g_hotbar_tag, 4U);
+    b[4] = (u8)hotbar->active;
+    memcpy(b + 5, hotbar->blocks, (size_t)CB_HOTBAR_SLOTS);
+    return (fwrite(b, 1U, sizeof(b), fp) == sizeof(b)) ? CB_TRUE : CB_FALSE;
+}
+
+/* The starting hotbar if the file holds none, or a damaged one: that is no
+ * reason to refuse the world. */
+static void cb_read_hotbar(FILE *fp, cb_hotbar *out)
+{
+    u8 b[CB_SAVE_HOTBAR_BYTES];
+
+    if (fread(b, 1U, sizeof(b), fp) == sizeof(b) &&
+        memcmp(b, g_hotbar_tag, 4U) == 0) {
+        out->active = (s32)b[4];
+        memcpy(out->blocks, b + 5, (size_t)CB_HOTBAR_SLOTS);
+        if (cb_hotbar_is_valid(out)) {
+            return;
+        }
+    }
+    cb_hotbar_init(out);
+}
+
 static cb_bool cb_write_world(FILE *fp, const cb_world *world, cb_vec3 spawn_pos)
 {
     u8 magic[4];
@@ -131,13 +160,14 @@ static cb_bool cb_write_world(FILE *fp, const cb_world *world, cb_vec3 spawn_pos
     return CB_TRUE;
 }
 
-cb_bool cb_world_save(const cb_world *world, cb_vec3 spawn_pos, const char *path)
+cb_bool cb_world_save(const cb_world *world, cb_vec3 spawn_pos,
+                      const cb_hotbar *hotbar, const char *path)
 {
     FILE *fp;
     char tmp_path[CB_SAVE_PATH_MAX];
     cb_bool ok;
 
-    if (!world || !world->chunks || !path ||
+    if (!world || !world->chunks || !hotbar || !path ||
         strlen(path) + sizeof(".tmp") > sizeof(tmp_path)) {
         return CB_FALSE;
     }
@@ -150,7 +180,8 @@ cb_bool cb_world_save(const cb_world *world, cb_vec3 spawn_pos, const char *path
         return CB_FALSE;
     }
 
-    ok = cb_write_world(fp, world, spawn_pos);
+    ok = (cb_write_world(fp, world, spawn_pos) &&
+          cb_write_hotbar(fp, hotbar)) ? CB_TRUE : CB_FALSE;
     if (fclose(fp) != 0) {
         ok = CB_FALSE;
     }
@@ -169,7 +200,8 @@ cb_bool cb_world_save(const cb_world *world, cb_vec3 spawn_pos, const char *path
     return CB_TRUE;
 }
 
-cb_bool cb_world_load(cb_world *world, cb_vec3 *out_spawn, const char *path)
+cb_bool cb_world_load(cb_world *world, cb_vec3 *out_spawn,
+                      cb_hotbar *out_hotbar, const char *path)
 {
     FILE *fp;
     cb_save_header hdr;
@@ -286,6 +318,9 @@ cb_bool cb_world_load(cb_world *world, cb_vec3 *out_spawn, const char *path)
         }
     }
 
+    if (out_hotbar) {
+        cb_read_hotbar(fp, out_hotbar);
+    }
     fclose(fp);
 
     world->seed = hdr.seed;

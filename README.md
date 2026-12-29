@@ -125,7 +125,7 @@ Choose **Play World** on the title screen. This opens slot 1, creating a world t
 
 Aim the crosshair at a block within 5 blocks of you. An outline shows which one you will affect. R2 breaks it and L2 places your selected block against the face you are looking at. You cannot place a solid block where you are standing, and bedrock cannot be broken.
 
-Your hotbar holds five blocks. It starts with stone, cobblestone, planks, brick and glass.
+Your hotbar holds five blocks. A new world starts with stone, cobblestone, planks, brick and glass, and each world remembers its own.
 
 The pause menu has **Resume**, **Save**, **Controls**, **Memory Card**, **Settings** and **Title Screen**.
 
@@ -239,14 +239,13 @@ The game draws blocks from `assets/textures/atlas.png`. Editing a file in `asset
 - **Meshing:** only visible faces are built, and a chunk is rebuilt when its blocks change. Water and glass are drawn after solid blocks, far to near.
 - **Lighting:** faces below the sky in each column are shaded, with a different brightness per face direction. Distant terrain fades into fog.
 - **Physics:** Q16.16 fixed-point movement and box collision on a 60 Hz fixed step, with rendering interpolated between steps.
-- **Save format:** a `CBLK` header (version, seed, world size, position) followed by the blocks, run-length encoded.
+- **Save format:** a `CBLK` header (version, seed, world size, position) followed by the blocks, run-length encoded, then the hotbar.
 - **Textures:** PNG files are read and decompressed by the game's own code.
 
 More detail is in [`documents/`](documents/), starting with the [roadmap](documents/ROADMAP.md).
 
 ## Known limitations
 
-- The hotbar goes back to its starting blocks each time a world is loaded.
 - The game does not pause if the controller disconnects.
 - Water cannot be broken directly. Placing a solid block into it replaces it.
 - On Linux under Wayland, the screen may dim or lock during play, because controller input does not count as activity.

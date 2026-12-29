@@ -31,6 +31,7 @@
 #include "world/block.h"
 #include "world/chunk.h"
 #include "world/raycast.h"
+#include "world/hotbar.h"
 #include "world/save.h"
 #include "world/slot.h"
 #include "world/world.h"
@@ -50,6 +51,16 @@ static int g_tests_failed = 0;
     } while (0)
 
 #define CHECK_NEAR(a, b, eps) CHECK(fabs((double)(a) - (double)(b)) <= (double)(eps))
+
+static cb_hotbar g_hotbar; /* read back by tests that do not look at it */
+
+static const cb_hotbar *start_hotbar(void)
+{
+    static cb_hotbar h;
+
+    cb_hotbar_init(&h);
+    return &h;
+}
 
 static void test_math(void)
 {
@@ -193,8 +204,8 @@ static void test_rle_save_load(void)
         }
     }
 
-    CHECK(cb_world_save(&w_src, spawn_in, tmp_path));
-    CHECK(cb_world_load(&w_dst, &spawn_out, tmp_path));
+    CHECK(cb_world_save(&w_src, spawn_in, start_hotbar(), tmp_path));
+    CHECK(cb_world_load(&w_dst, &spawn_out, &g_hotbar, tmp_path));
 
     CHECK(w_dst.seed == 1998U);
     CHECK_NEAR(spawn_out.x, spawn_in.x, 1e-5f);
@@ -331,22 +342,22 @@ static void test_open_slot(void)
     remove(path);
     CHECK(cb_world_init(&world, 1U));
 
-    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 42U, &spawn) == CB_SLOT_CREATED);
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 42U, &spawn, &g_hotbar) == CB_SLOT_CREATED);
     CHECK(world.seed == 42U);
     CHECK(file_size(path) > 0L);
-    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 99U, &spawn) == CB_SLOT_LOADED);
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 99U, &spawn, &g_hotbar) == CB_SLOT_LOADED);
     CHECK(world.seed == 42U);
 
     /* A damaged save is reported and left exactly as it was */
     write_bytes(path, "not a save", 10U);
     cb_world_set_block(&world, 20, 60, 20, (u8)CB_BLOCK_BRICK);
-    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 99U, &spawn) == CB_SLOT_UNREADABLE);
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 99U, &spawn, &g_hotbar) == CB_SLOT_UNREADABLE);
     CHECK(file_size(path) == 10L);
     CHECK(world.seed == 42U);
     CHECK(cb_world_get_block(&world, 20, 60, 20) == (u8)CB_BLOCK_BRICK);
 
     /* Asking for a new world still replaces it */
-    CHECK(cb_world_open_slot(&world, path, CB_TRUE, 99U, &spawn) == CB_SLOT_CREATED);
+    CHECK(cb_world_open_slot(&world, path, CB_TRUE, 99U, &spawn, &g_hotbar) == CB_SLOT_CREATED);
     CHECK(file_size(path) > 10L);
 
     remove(path);
@@ -371,7 +382,7 @@ static void test_failed_load_keeps_world(void)
     cb_worldgen_generate(&saved);
     cb_worldgen_generate(&live);
     cb_worldgen_generate(&copy);
-    CHECK(cb_world_save(&saved, cb_vec3_make(1.0f, 2.0f, 3.0f), path));
+    CHECK(cb_world_save(&saved, cb_vec3_make(1.0f, 2.0f, 3.0f), start_hotbar(), path));
 
     n     = file_size(path);
     bytes = (char *)malloc((size_t)n);
@@ -384,7 +395,7 @@ static void test_failed_load_keeps_world(void)
     }
     free(bytes);
 
-    CHECK(!cb_world_load(&live, &spawn, path));
+    CHECK(!cb_world_load(&live, &spawn, &g_hotbar, path));
     CHECK(worlds_equal(&live, &copy));
 
     remove(path);
@@ -405,7 +416,7 @@ static void test_failed_save_keeps_old_file(void)
 
     CHECK(cb_world_init(&world, 7U));
     cb_worldgen_generate(&world);
-    CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), path));
+    CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), start_hotbar(), path));
     before = file_size(path);
 
     signal(SIGXFSZ, SIG_IGN);
@@ -414,7 +425,7 @@ static void test_failed_save_keeps_old_file(void)
     small_limit.rlim_cur = 100;
     fflush(NULL);
     CHECK(setrlimit(RLIMIT_FSIZE, &small_limit) == 0);
-    saved = cb_world_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), path);
+    saved = cb_world_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), start_hotbar(), path);
     CHECK(setrlimit(RLIMIT_FSIZE, &old_limit) == 0);
 
     CHECK(!saved);
@@ -561,9 +572,9 @@ static void test_toast_and_slot_save(void)
     CHECK(!cb_toast_visible(&t));
 
     CHECK(cb_world_init(&world, 1998U));
-    CHECK(!cb_slot_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), "no_such_dir/a.cblk", 1, &playing));
+    CHECK(!cb_slot_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), start_hotbar(), "no_such_dir/a.cblk", 1, &playing));
     CHECK(playing == 0);
-    CHECK(cb_slot_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), "build/test_slot_save.cblk", 1, &playing));
+    CHECK(cb_slot_save(&world, cb_vec3_make(1.0f, 2.0f, 3.0f), start_hotbar(), "build/test_slot_save.cblk", 1, &playing));
     CHECK(playing == 1);
     remove("build/test_slot_save.cblk");
     cb_world_destroy(&world);
@@ -655,17 +666,17 @@ static void test_failed_saves_are_reported(void)
     cb_bool saved;
 
     CHECK(cb_world_init(&world, 1998U));
-    CHECK(cb_world_open_slot(&world, "no_such_dir/a.cblk", CB_FALSE, 7U, &pos) ==
+    CHECK(cb_world_open_slot(&world, "no_such_dir/a.cblk", CB_FALSE, 7U, &pos, &g_hotbar) ==
           CB_SLOT_CREATED_UNSAVED);
 
     /* Quit: a failed save keeps the game open once, then lets the player go */
     warned = CB_FALSE;
-    CHECK(!cb_slot_quit(&world, pos, "no_such_dir/a.cblk", &warned, &saved));
+    CHECK(!cb_slot_quit(&world, pos, start_hotbar(), "no_such_dir/a.cblk", &warned, &saved));
     CHECK(warned && !saved);
-    CHECK(cb_slot_quit(&world, pos, "no_such_dir/a.cblk", &warned, &saved));
+    CHECK(cb_slot_quit(&world, pos, start_hotbar(), "no_such_dir/a.cblk", &warned, &saved));
     CHECK(!saved);
     warned = CB_FALSE;
-    CHECK(cb_slot_quit(&world, pos, "build/test_quit.cblk", &warned, &saved));
+    CHECK(cb_slot_quit(&world, pos, start_hotbar(), "build/test_quit.cblk", &warned, &saved));
     CHECK(saved && !warned);
     remove("build/test_quit.cblk");
     cb_world_destroy(&world);
@@ -744,7 +755,7 @@ static void test_new_world_seeds(void)
     CHECK(cb_world_init(&world, 1U));
     wet = 0;
     for (seed = 1U; seed <= 40U; ++seed) {
-        CHECK(cb_world_open_slot(&world, path, CB_TRUE, seed, &spawn) == CB_SLOT_CREATED);
+        CHECK(cb_world_open_slot(&world, path, CB_TRUE, seed, &spawn, &g_hotbar) == CB_SLOT_CREATED);
         if (cb_world_get_block(&world, (s32)spawn.x, (s32)spawn.y, (s32)spawn.z) ==
             (u8)CB_BLOCK_WATER) {
             ++wet;
@@ -1182,7 +1193,7 @@ static void test_damaged_saves(void)
 
     CHECK(cb_world_init(&world, 7U));
     cb_worldgen_generate(&world);
-    CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), path));
+    CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), start_hotbar(), path));
     size = read_whole(path, good, sizeof(good));
     CHECK(size > 36U && size < sizeof(good));
     world.chunks[0].blocks[0] = (u8)CB_BLOCK_BRICK;
@@ -1192,14 +1203,14 @@ static void test_damaged_saves(void)
     put_le32(bad + 12, 0x00100000U);
     put_le32(bad + 20, 0x00100000U);
     write_whole(path, bad, size);
-    CHECK(!cb_world_load(&world, &spawn, path));
+    CHECK(!cb_world_load(&world, &spawn, &g_hotbar, path));
     CHECK(world.chunks[0].blocks[0] == (u8)CB_BLOCK_BRICK);
 
     /* A spawn point that is not a number */
     memcpy(bad, good, size);
     put_le32(bad + 24, 0x7FC00000U);
     write_whole(path, bad, size);
-    CHECK(!cb_world_load(&world, &spawn, path));
+    CHECK(!cb_world_load(&world, &spawn, &g_hotbar, path));
     CHECK(world.chunks[0].blocks[0] == (u8)CB_BLOCK_BRICK);
 
     for (i = 0; i < 100; ++i) {
@@ -1208,12 +1219,95 @@ static void test_damaged_saves(void)
         memcpy(bad, good, size);
         bad[(i & 1) ? (at % 36U) : at] ^= (u8)(1U << (i % 8));
         write_whole(path, bad, (i % 3 == 0) ? at : size);
-        if (cb_world_load(&world, &spawn, path)) {
+        if (cb_world_load(&world, &spawn, &g_hotbar, path)) {
             CHECK(spawn.x == spawn.x && spawn.y == spawn.y);
         }
     }
     cb_world_destroy(&world);
     remove(path);
+}
+
+static cb_bool hotbars_equal(const cb_hotbar *a, const cb_hotbar *b)
+{
+    return (memcmp(a->blocks, b->blocks, sizeof(a->blocks)) == 0 &&
+            a->active == b->active) ? CB_TRUE : CB_FALSE;
+}
+
+/* Each world keeps its own hotbar, however it was saved. */
+static void test_saved_hotbar(void)
+{
+    const char *path = "build/test_hotbar.cblk";
+    static u8 bytes[4 * 1024 * 1024];
+    cb_world world;
+    cb_vec3 pos;
+    cb_hotbar mine;
+    cb_hotbar got;
+    cb_bool warned;
+    cb_bool saved;
+    s32 playing;
+    size_t size;
+    size_t cut;
+
+    CHECK(cb_world_init(&world, 7U));
+    pos = cb_vec3_make(1.0f, 40.0f, 1.0f);
+    mine.blocks[0] = (u8)CB_BLOCK_WATER;
+    mine.blocks[1] = (u8)CB_BLOCK_GLASS_ASH;
+    mine.blocks[2] = (u8)CB_BLOCK_DIRT;
+    mine.blocks[3] = (u8)CB_BLOCK_DIRT;
+    mine.blocks[4] = (u8)CB_BLOCK_SAND_PLUM;
+    mine.active    = 3;
+
+    /* Saving from a menu, then loading the slot */
+    playing = 0;
+    CHECK(cb_slot_save(&world, pos, &mine, path, 1, &playing));
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 1U, &pos, &got) == CB_SLOT_LOADED);
+    CHECK(hotbars_equal(&got, &mine));
+
+    /* Saving on the way out */
+    mine.active = 4;
+    warned      = CB_FALSE;
+    CHECK(cb_slot_quit(&world, pos, &mine, path, &warned, &saved) && saved);
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 1U, &pos, &got) == CB_SLOT_LOADED);
+    CHECK(hotbars_equal(&got, &mine));
+
+    /* Saves from before the hotbar was kept end after the blocks. They, and
+     * any with a hotbar cut short, still load with the starting one. */
+    size = read_whole(path, bytes, sizeof(bytes));
+    CHECK(size > 36U + CB_SAVE_HOTBAR_BYTES && size < sizeof(bytes));
+    for (cut = 1U; cut <= CB_SAVE_HOTBAR_BYTES; ++cut) {
+        write_whole(path, bytes, size - cut);
+        got = mine;
+        CHECK(cb_world_load(&world, &pos, &got, path));
+        CHECK(hotbars_equal(&got, start_hotbar()));
+    }
+
+    /* Bad slot number, then blocks that cannot be held */
+    bytes[size - 6U] = (u8)CB_HOTBAR_SLOTS;
+    write_whole(path, bytes, size);
+    CHECK(cb_world_load(&world, &pos, &got, path));
+    CHECK(hotbars_equal(&got, start_hotbar()));
+    bytes[size - 6U] = 0U;
+    bytes[size - 1U] = (u8)CB_BLOCK_COUNT;
+    write_whole(path, bytes, size);
+    CHECK(cb_world_load(&world, &pos, &got, path));
+    CHECK(hotbars_equal(&got, start_hotbar()));
+    bytes[size - 1U] = (u8)CB_BLOCK_AIR;
+    write_whole(path, bytes, size);
+    CHECK(cb_world_load(&world, &pos, &got, path));
+    CHECK(hotbars_equal(&got, start_hotbar()));
+
+    /* A file that cannot be read leaves the hotbar in play alone */
+    write_whole(path, bytes, 50U);
+    got = mine;
+    CHECK(cb_world_open_slot(&world, path, CB_FALSE, 1U, &pos, &got) == CB_SLOT_UNREADABLE);
+    CHECK(hotbars_equal(&got, &mine));
+
+    /* A new world starts afresh */
+    CHECK(cb_world_open_slot(&world, path, CB_TRUE, 1U, &pos, &got) == CB_SLOT_CREATED);
+    CHECK(hotbars_equal(&got, start_hotbar()));
+
+    remove(path);
+    cb_world_destroy(&world);
 }
 
 static void put_be32(u8 *at, u32 v)
@@ -1324,8 +1418,8 @@ static void test_nothing_left_behind(void)
         cb_worldgen_generate(&world);
         CHECK(cb_world_rebuild_dirty(&world, 0U) == CB_WORLD_CHUNK_COUNT);
         CHECK(cb_stub_live_meshes() > 0);
-        CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), path));
-        CHECK(cb_world_load(&world, &spawn, path));
+        CHECK(cb_world_save(&world, cb_vec3_make(1.0f, 40.0f, 1.0f), start_hotbar(), path));
+        CHECK(cb_world_load(&world, &spawn, &g_hotbar, path));
         cb_world_set_block(&world, 15, 40, 15, (u8)CB_BLOCK_GLASS);
         cb_world_rebuild_dirty(&world, 0U);
         cb_world_destroy(&world);
@@ -1368,6 +1462,7 @@ int main(void)
     test_new_world_seeds();
     test_exit_codes();
     test_damaged_saves();
+    test_saved_hotbar();
     test_damaged_pngs();
     test_nothing_left_behind();
 

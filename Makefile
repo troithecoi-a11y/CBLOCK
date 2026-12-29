@@ -35,7 +35,7 @@ TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c
                tests/stub_mesh.c src/gfx/mesher.c src/gfx/texture.c \
                src/world/block.c src/world/chunk.c src/world/raycast.c \
                src/world/save.c src/world/world.c src/world/worldgen.c \
-               src/world/slot.c src/core/time.c \
+               src/world/slot.c src/world/hotbar.c src/core/time.c \
                src/ui/menu.c src/ui/flow.c src/platform/input.c src/platform/synth.c src/platform/padmap.c src/platform/quit.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c src/gfx/view.c $(TEST_EXTRA)
 
 test: $(TEST_TARGET)

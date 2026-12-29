@@ -74,6 +74,7 @@ static cb_bool cb_load_or_create_slot(cb_window *win,
                                    cb_toast *toast)
 {
     cb_vec3 spawn_pos;
+    cb_hotbar hotbar;
     char title[48];
     cb_slot_result result;
     u32 ci;
@@ -84,7 +85,7 @@ static cb_bool cb_load_or_create_slot(cb_window *win,
     cb_show_loading_bar(win, hud, atlas, title, 0.15f, bg_seed);
 
     result = cb_world_open_slot(world, g_slot_paths[slot_idx], force_new,
-                                cb_world_new_seed(), &spawn_pos);
+                                cb_world_new_seed(), &spawn_pos, &hotbar);
     if (result == CB_SLOT_UNREADABLE) {
         cb_toast_show(toast, g_damaged_text[slot_idx]);
         return CB_FALSE;
@@ -99,6 +100,7 @@ static cb_bool cb_load_or_create_slot(cb_window *win,
     }
     cb_world_rebuild_dirty(world, 0U);
     cb_player_init(player, spawn_pos);
+    player->hotbar = hotbar;
     cb_show_loading_bar(win, hud, atlas, title, 1.0f, bg_seed);
     cb_window_sleep_ms(120U);
     if (result == CB_SLOT_CREATED_UNSAVED) {
@@ -138,8 +140,9 @@ static void cb_save_with_toast(const cb_world *world, const cb_player *player,
                                s32 slot, s32 *playing_slot, cb_toast *toast)
 {
     cb_audio_play(CB_SFX_MEMCARD);
-    cb_toast_show(toast, cb_slot_save(world, player->pos, g_slot_paths[slot],
-                                      slot, playing_slot) ? "SAVED" : "SAVE FAILED");
+    cb_toast_show(toast, cb_slot_save(world, player->pos, &player->hotbar,
+                                      g_slot_paths[slot], slot, playing_slot)
+                             ? "SAVED" : "SAVE FAILED");
 }
 
 /* Everything the game reads, checked first so a wrong folder is named. */
@@ -395,7 +398,8 @@ int main(void)
                     settings_menu.cursor = CB_SET_SHADERS;
                     cb_ui_open(&ui, CB_UI_SETTINGS);
                 } else if (!world_loaded ||
-                           cb_slot_quit(&world, player.pos, g_slot_paths[active_save_slot],
+                           cb_slot_quit(&world, player.pos, &player.hotbar,
+                                        g_slot_paths[active_save_slot],
                                         &quit_warned, &saved_on_quit)) {
                     cb_window_request_close(win);
                 }
@@ -596,12 +600,12 @@ int main(void)
                 pin.triangle = cb_input_pad_pressed(CB_PAD_TRIANGLE);
                 pin.start    = CB_FALSE; /* handled above, for every screen */
 
-                pev = cb_picker_update(&picker, &pin, &player.active_slot, CB_HOTBAR_SLOTS);
+                pev = cb_picker_update(&picker, &pin, &player.hotbar.active, CB_HOTBAR_SLOTS);
                 if (pev == CB_PICKER_MOVED) {
                     cb_audio_play(CB_SFX_MENU_MOVE);
                 } else if (pev == CB_PICKER_CHOSE || pev == CB_PICKER_CLOSED) {
                     if (pev == CB_PICKER_CHOSE) {
-                        player.hotbar[player.active_slot] = cb_picker_block(&picker);
+                        player.hotbar.blocks[player.hotbar.active] = cb_picker_block(&picker);
                     }
                     picker_open = CB_FALSE;
                     /* The closing press must not also jump, place or break */
@@ -679,10 +683,10 @@ int main(void)
                 }
                 if (picker_open) {
                     cb_hud_draw_block_picker(&hud, &renderer.atlas, &picker,
-                                             player.hotbar, player.active_slot);
+                                             player.hotbar.blocks, player.hotbar.active);
                 } else {
                     cb_hud_draw_hotbar(&hud, &renderer.atlas, CB_UI_W, CB_UI_H,
-                                       player.hotbar, player.active_slot);
+                                       player.hotbar.blocks, player.hotbar.active);
                     if (hint_left > 0.0) {
                         cb_hud_draw_ps1_prompts(&hud);
                     }
@@ -704,7 +708,8 @@ int main(void)
 
     result = CB_EXIT_OK;
     if (world_loaded && !saved_on_quit &&
-        !cb_world_save(&world, player.pos, g_slot_paths[active_save_slot])) {
+        !cb_world_save(&world, player.pos, &player.hotbar,
+                       g_slot_paths[active_save_slot])) {
         result = CB_EXIT_SAVE_FAILED;
     }
     cb_audio_shutdown();
