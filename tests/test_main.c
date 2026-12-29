@@ -24,6 +24,7 @@
 #include "platform/synth.h"
 #include "platform/padmap.h"
 #include "platform/quit.h"
+#include "platform/home.h"
 #include "ui/toast.h"
 #include "ui/card.h"
 #include "ui/picker.h"
@@ -1160,6 +1161,44 @@ static void test_quit_signals(void)
 #endif
 }
 
+static void test_home(void)
+{
+    char out[CB_HOME_PATH_MAX];
+    char tiny[8];
+
+    /* Only a program directly inside an app has files there */
+    CHECK(cb_home_bundle_files("/Applications/CBLOCK.app/Contents/MacOS/CBLOCK",
+                               out, sizeof(out)));
+    CHECK(strcmp(out, "/Applications/CBLOCK.app/Contents/Resources") == 0);
+    CHECK(cb_home_bundle_files("/A.app/Contents/MacOS/B.app/Contents/MacOS/b",
+                               out, sizeof(out)));
+    CHECK(strcmp(out, "/A.app/Contents/MacOS/B.app/Contents/Resources") == 0);
+    CHECK(!cb_home_bundle_files("/Users/me/CBLOCK/build/cblock", out,
+                                sizeof(out)));
+    CHECK(!cb_home_bundle_files("/A.app/Contents/MacOS/build/cblock", out,
+                                sizeof(out)));
+    CHECK(!cb_home_bundle_files("/A.app/Contents/MacOS/a", tiny, sizeof(tiny)));
+
+    /* From source, saves stay in the folder the game is started in */
+    CHECK(cb_home_save_path(out, sizeof(out), "", "world.cblk"));
+    CHECK(strcmp(out, "world.cblk") == 0);
+    CHECK(cb_home_save_path(out, sizeof(out), "/home/me/saves", "world.cblk"));
+    CHECK(strcmp(out, "/home/me/saves/world.cblk") == 0);
+    CHECK(!cb_home_save_path(tiny, sizeof(tiny), "", "world.cblk"));
+    CHECK(!cb_home_save_path(tiny, sizeof(tiny), "/a", "world"));
+    CHECK(cb_home_save_path(tiny, sizeof(tiny), "/a", "worl"));
+
+    /* Folders are made with those above them, and again without complaint */
+    CHECK(cb_home_make_folder("build/home_test/a b/c"));
+    CHECK(cb_home_make_folder("build/home_test/a b/c"));
+    CHECK(!cb_home_make_folder("Makefile/x"));
+    CHECK(!cb_home_make_folder("Makefile"));
+    CHECK(!cb_home_make_folder(""));
+    remove("build/home_test/a b/c");
+    remove("build/home_test/a b");
+    remove("build/home_test");
+}
+
 static void test_exit_codes(void)
 {
     static const int codes[] = {
@@ -1503,6 +1542,7 @@ int main(void)
     test_padmap_focus();
     test_quit_signals();
     test_new_world_seeds();
+    test_home();
     test_exit_codes();
     test_damaged_saves();
     test_saved_hotbar();

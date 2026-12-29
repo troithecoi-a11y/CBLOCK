@@ -19,6 +19,12 @@ endif
 CFLAGS  := -std=c89 -pedantic -Wall -Wextra -Werror=implicit-function-declaration -Iinclude -Ithird_party $(SYS_CFLAGS)
 LDFLAGS := $(SYS_LIBS) -lm
 
+# Set by the Linux package: the folder its game files are installed in
+FILES_DIR :=
+ifneq ($(FILES_DIR),)
+    CFLAGS += -DCB_FILES_DIR='"$(FILES_DIR)"'
+endif
+
 BUILD_DIR := build
 OBJ_DIR   := $(BUILD_DIR)/obj
 TARGET    := $(BUILD_DIR)/cblock
@@ -26,7 +32,7 @@ TARGET    := $(BUILD_DIR)/cblock
 SRCS := $(wildcard src/*.c src/*/*.c src/platform/$(PLATFORM)/*.c)
 OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 
-.PHONY: all run test clean debug release padprobe sanitize memcheck exitcheck check
+.PHONY: all run test clean debug release padprobe sanitize memcheck exitcheck check deb dmg
 
 all: $(TARGET)
 
@@ -36,7 +42,7 @@ TEST_SRCS   := tests/test_main.c src/core/fixed.c src/core/log.c src/core/math.c
                src/world/block.c src/world/chunk.c src/world/raycast.c \
                src/world/save.c src/world/world.c src/world/worldgen.c \
                src/world/slot.c src/world/hotbar.c src/core/time.c \
-               src/ui/menu.c src/ui/flow.c src/platform/input.c src/platform/synth.c src/platform/padmap.c src/platform/quit.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c src/gfx/view.c $(TEST_EXTRA)
+               src/ui/menu.c src/ui/flow.c src/platform/input.c src/platform/synth.c src/platform/padmap.c src/platform/quit.c src/platform/home.c src/ui/toast.c src/ui/card.c src/ui/picker.c src/ui/stick.c src/gfx/view.c $(TEST_EXTRA)
 
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
@@ -88,8 +94,15 @@ $(OBJ_DIR)/%.o: src/%.c
 run: $(TARGET)
 	./$(TARGET)
 
+# Packages for players, left in dist/
+deb:
+	sh packaging/linux/build_deb.sh
+
+dmg:
+	sh packaging/mac/build_dmg.sh
+
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) dist
 
 padprobe: tools/padprobe_mac.c
 	@mkdir -p $(BUILD_DIR)

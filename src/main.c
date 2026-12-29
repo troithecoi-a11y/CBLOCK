@@ -10,6 +10,7 @@
 #include "gfx/hud.h"
 #include "gfx/renderer.h"
 #include "platform/audio.h"
+#include "platform/home.h"
 #include "platform/input.h"
 #include "platform/window.h"
 #include "player/player.h"
@@ -32,11 +33,13 @@ enum { CB_PAUSE_RESUME, CB_PAUSE_SAVE, CB_PAUSE_CONTROLS, CB_PAUSE_CARD,
        CB_PAUSE_SETTINGS, CB_PAUSE_TITLE, CB_PAUSE_COUNT };
 enum { CB_SET_SHADERS, CB_SET_VSYNC, CB_SET_DEBUG, CB_SET_BACK, CB_SET_COUNT };
 
-static const char *g_slot_paths[CB_MEMCARD_SLOTS] = {
+static const char *const g_slot_files[CB_MEMCARD_SLOTS] = {
     CB_DEFAULT_SAVE_PATH,
     "world_slot2.cblk",
     "world_slot3.cblk"
 };
+/* The same files, in the folder saves go in */
+static char g_slot_paths[CB_MEMCARD_SLOTS][CB_HOME_PATH_MAX];
 
 static const char *g_damaged_text[CB_MEMCARD_SLOTS] = {
     "SLOT 1 DAMAGED",
@@ -154,6 +157,23 @@ static const char *const g_files[] = {
     "assets/fonts/font8x8.png"
 };
 
+/* Find the game's files and the player's saves. */
+static cb_bool cb_find_folders(void)
+{
+    char saves[CB_HOME_PATH_MAX];
+    int i;
+
+    cb_home_enter(saves, sizeof(saves));
+    for (i = 0; i < CB_MEMCARD_SLOTS; ++i) {
+        if (!cb_home_save_path(g_slot_paths[i], sizeof(g_slot_paths[i]), saves,
+                               g_slot_files[i])) {
+            cb_log_error("The save folder's path is too long: '%s'", saves);
+            return CB_FALSE;
+        }
+    }
+    return CB_TRUE;
+}
+
 /* Say why the program is ending, and end with that code. */
 static int cb_leave(int code)
 {
@@ -226,6 +246,9 @@ int main(void)
     cfg.height = 600;
     cfg.vsync  = CB_FALSE;
 
+    if (!cb_find_folders()) {
+        return cb_leave(CB_EXIT_SAVE_FAILED);
+    }
     missing = cb_first_missing_file(g_files,
                                     (int)(sizeof(g_files) / sizeof(g_files[0])));
     if (missing) {
