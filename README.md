@@ -38,7 +38,7 @@ No third-party libraries. The game uses only the C library and what the system s
 
 | | macOS | Linux |
 | --- | --- | --- |
-| Status | Built and run on an Apple silicon Mac | Built and run on Zorin OS 18 with an AMD GPU |
+| Status | Built and run on an Apple silicon Mac, tested after the `own-platform` branch was merged into `main` | Built and run on Zorin OS 18 with an AMD GPU |
 | Window and drawing | Cocoa, OpenGL | X11, OpenGL (GLX) |
 | Sound | Audio Queue | ALSA |
 | Controller | IOKit HID | evdev |
