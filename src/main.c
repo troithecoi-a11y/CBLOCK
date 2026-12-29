@@ -274,6 +274,10 @@ int main(void)
         cb_clock_begin_frame(&clk);
         cb_window_poll(win);
         cb_window_get_size(win, &win_w, &win_h);
+        if (cb_ui_pad_check(&ui, cb_input_pad_connected())) {
+            picker_open       = CB_FALSE;
+            pause_menu.cursor = CB_PAUSE_RESUME;
+        }
         if (ui.screen != CB_UI_MEMORY_CARD) {
             cb_slot_confirm_clear(&confirm_slot);
         }

@@ -127,7 +127,7 @@ Aim the crosshair at a block within 5 blocks of you. An outline shows which one 
 
 Your hotbar holds five blocks. A new world starts with stone, cobblestone, planks, brick and glass, and each world remembers its own.
 
-The pause menu has **Resume**, **Save**, **Controls**, **Memory Card**, **Settings** and **Title Screen**.
+The pause menu has **Resume**, **Save**, **Controls**, **Memory Card**, **Settings** and **Title Screen**. The game also pauses by itself if the controller disconnects.
 
 ## Saving and memory card slots
 
@@ -246,6 +246,5 @@ More detail is in [`documents/`](documents/), starting with the [roadmap](docume
 
 ## Known limitations
 
-- The game does not pause if the controller disconnects.
 - Water cannot be broken directly. Placing a solid block into it replaces it.
 - On Linux under Wayland, the screen may dim or lock during play, because controller input does not count as activity.

@@ -27,3 +27,12 @@ void cb_ui_start(cb_ui_flow *f)
         f->screen = CB_UI_PLAYING;
     }
 }
+
+cb_bool cb_ui_pad_check(cb_ui_flow *f, cb_bool connected)
+{
+    if (connected || f->screen != CB_UI_PLAYING) {
+        return CB_FALSE;
+    }
+    f->screen = CB_UI_PAUSE;
+    return CB_TRUE;
+}
