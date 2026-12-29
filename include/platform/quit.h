@@ -3,8 +3,8 @@
 
 #include "core/types.h"
 
-/* Ctrl+C and a polite kill ask the game to quit, so it can save first. A
- * second one ends it at once. */
+/* Ctrl+C, a polite kill and a closed terminal ask the game to quit, so it can
+ * save first. A second Ctrl+C or kill ends it at once. */
 void    cb_quit_install(void);
 cb_bool cb_quit_requested(void);
 

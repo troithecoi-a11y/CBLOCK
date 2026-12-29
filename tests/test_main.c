@@ -1143,6 +1143,21 @@ static void test_quit_signals(void)
     CHECK(!cb_quit_requested());
     raise(SIGTERM);
     CHECK(cb_quit_requested());
+#ifdef SIGHUP
+    /* Closing the terminal. The system and the shell may each send one, and
+     * the second must not cut the save short */
+    cb_quit_install();
+    raise(SIGHUP);
+    raise(SIGHUP);
+    CHECK(cb_quit_requested());
+
+    /* Started with nohup: a closed terminal is still ignored */
+    signal(SIGHUP, SIG_IGN);
+    cb_quit_install();
+    raise(SIGHUP);
+    CHECK(!cb_quit_requested());
+    signal(SIGHUP, SIG_DFL);
+#endif
 }
 
 static void test_exit_codes(void)

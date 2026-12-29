@@ -141,7 +141,7 @@ The **Memory Card** screen manages three save slots.
 
 Square is available once a world is open. If an action would erase a world or lose unsaved changes, the game asks you to press the button a second time. Circle cancels.
 
-The world you are playing is also saved when you quit from the title screen or close the window.
+The world you are playing is also saved when you quit from the title screen, close the window, or close the terminal it was started from.
 
 | Slot | File |
 | --- | --- |
