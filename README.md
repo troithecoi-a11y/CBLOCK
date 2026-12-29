@@ -10,7 +10,8 @@ Current version: **CBLOCK ALPHA 0.1.0**
 
 - [Features](#features)
 - [Requirements](#requirements)
-- [Getting started](#getting-started)
+- [Installing](#installing)
+- [Building from source](#building-from-source)
 - [Controls](#controls)
 - [Playing the game](#playing-the-game)
 - [Saving and memory card slots](#saving-and-memory-card-slots)
@@ -54,7 +55,19 @@ On Linux, Wayland desktops run the game through XWayland. Windows is not support
 
 Other controllers are not recognised yet, or may have buttons swapped. On macOS, `make padprobe && ./build/padprobe` records how a controller reports its buttons, ready to add to [`src/platform/padmap.c`](src/platform/padmap.c).
 
-## Getting started
+## Installing
+
+Download the package for your computer from [Releases](https://github.com/troithecoi-a11y/CBLOCK/releases).
+
+**Mac with Apple silicon:** open the `.dmg` and drag CBLOCK onto Applications. The first time you open it, macOS says it cannot check the app, because it is not signed with a paid Apple developer account. Choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+**Debian 12 or later, Ubuntu 22.04 or later, Zorin OS and similar (64-bit Intel or AMD):** install the `.deb`, then open CBLOCK from your applications menu:
+
+```sh
+sudo apt install ./cblock_0.1.0_amd64.deb
+```
+
+## Building from source
 
 On macOS, install the Command Line Tools:
 
@@ -76,7 +89,7 @@ cd CBLOCK
 make run
 ```
 
-Run the game from the project folder. It loads `assets/` and writes save files using paths relative to where you start it.
+Run a copy built from source from the project folder. It loads `assets/` and writes save files using paths relative to where you start it.
 
 The repository includes a saved world, `world.cblk`, so slot 1 already has a world in it. To start a fresh one there, open **Memory Card** and press Triangle on slot 1.
 
@@ -149,6 +162,14 @@ The world you are playing is also saved when you quit from the title screen, clo
 | 2 | `world_slot2.cblk` |
 | 3 | `world_slot3.cblk` |
 
+| How you run it | Where the files are |
+| --- | --- |
+| Built from source | The project folder |
+| Mac app | `~/Library/Application Support/CBLOCK` |
+| Linux package | `~/.local/share/cblock` |
+
+To bring a world from one to another, copy its file across while the game is closed. Removing the app or package leaves your worlds in place.
+
 A save is written to a temporary file first and then renamed, so a failed save leaves the old one in place. A file that cannot be read is reported as damaged and is not overwritten by loading it.
 
 ## Retro shaders
@@ -179,9 +200,15 @@ The frame rate is uncapped by default. Turn **VSync** on under **Settings** to m
 | `make exitcheck` | Check that starting in the wrong folder gives exit code 20 |
 | `make debug` | Build with `-g -O0 -DCB_DEBUG` |
 | `make release` | Build with `-O2 -DNDEBUG` |
-| `make clean` | Remove the `build` folder |
+| `make deb` | Build the Linux package in `dist/` (needs `dpkg-dev` and `imagemagick`) |
+| `make dmg` | Build the Mac disk image in `dist/`, on an Apple silicon Mac |
+| `make clean` | Remove the `build` and `dist` folders |
 
 The Makefile does not track header files, and does not notice changed compiler flags. Run `make clean` after editing a header, or before switching between normal, debug and release builds.
+
+### Releasing
+
+Set the version in [`include/core/version.h`](include/core/version.h) and update [`packaging/RELEASE_NOTES.md`](packaging/RELEASE_NOTES.md). Once that is on `main`, push a tag with the same number, such as `v0.1.0`. GitHub builds both packages, tries them, and publishes the release. Every pull request builds them too, under **Checks → Packages**.
 
 ### Exit codes
 
@@ -192,7 +219,7 @@ When the game stops because of a problem, the last line in the terminal gives th
 | 0 | Finished normally |
 | 10 | No window could be opened |
 | 11 | OpenGL 3.3 is not available |
-| 20 | Game files are missing, usually because it was started outside the CBLOCK folder |
+| 20 | Game files are missing, usually because a copy built from source was started outside the CBLOCK folder |
 | 21 | A shader or picture would not load |
 | 30 | Out of memory |
 | 40 | The world could not be saved on the way out |
@@ -226,6 +253,7 @@ CBLOCK/
 ├── tests/            Unit tests
 ├── third_party/      OpenGL header wrapper (the project's own)
 ├── tools/            Controller probe
+├── packaging/        Mac app and Linux package
 ├── documents/        Roadmap, developer index, notes, designs and plans
 └── Makefile
 ```

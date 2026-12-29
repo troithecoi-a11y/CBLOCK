@@ -1,0 +1,9 @@
+assets/shaders/world.vert
+assets/shaders/world.frag
+assets/shaders/line.vert
+assets/shaders/line.frag
+assets/shaders/hud.vert
+assets/shaders/hud.frag
+assets/textures/atlas.png
+assets/textures/ps1_buttons.png
+assets/fonts/font8x8.png

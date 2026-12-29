@@ -1,0 +1,109 @@
+name: Packages
+
+# Builds and tries both packages for every pull request. Pushing a tag such as
+# v0.1.0 also publishes them as a GitHub release.
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test
+      - run: make dmg
+      - name: Check the app inside the disk image
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/cblock" -nobrowse
+          app="$RUNNER_TEMP/cblock/CBLOCK.app"
+          codesign --verify --strict --verbose "$app"
+          lipo -archs "$app/Contents/MacOS/CBLOCK"
+          otool -L "$app/Contents/MacOS/CBLOCK"
+          vtool -show-build "$app/Contents/MacOS/CBLOCK"
+          cd /
+          "$app/Contents/MacOS/CBLOCK" > "$RUNNER_TEMP/log" 2>&1 &
+          pid=$!
+          sleep 8
+          screencapture -x "$RUNNER_TEMP/screen.png" || true
+          kill -TERM $pid || true
+          code=0
+          wait $pid || code=$?
+          cat "$RUNNER_TEMP/log"
+          echo "Exit code $code"
+          test -d "$HOME/Library/Application Support/CBLOCK"
+          # 11: the runner may have no graphics card to draw with
+          test $code -eq 0 || test $code -eq 11
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-screen
+          path: ${{ runner.temp }}/screen.png
+
+  deb:
+    runs-on: ubuntu-latest
+    # The oldest system supported, so the package also installs on newer ones
+    container: debian:12
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc libc6-dev make \
+            libx11-dev libgl-dev libasound2-dev dpkg-dev imagemagick
+      - uses: actions/checkout@v7
+      - run: make test
+      - run: make deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  try-deb:
+    needs: deb
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        system: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: dist
+      - run: |
+          apt-get update
+          apt-get install -y ./dist/*.deb
+          apt-get install -y xvfb xauth libgl1-mesa-dri
+          sh packaging/linux/smoke_test.sh
+          apt-get remove -y cblock
+
+  release:
+    if: github.event_name == 'push'
+    needs: [mac, try-deb]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sh packaging/version.sh)
+          test "$GITHUB_REF_NAME" = "v$version"
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.deb \
+            --verify-tag --title "CBLOCK ALPHA $version" \
+            --notes-file packaging/RELEASE_NOTES.md

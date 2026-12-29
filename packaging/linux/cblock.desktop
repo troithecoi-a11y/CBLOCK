@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CBLOCK
+Comment=Build with blocks, using a game controller
+Exec=cblock
+Icon=cblock
+Terminal=false
+Categories=Game;
+StartupWMClass=CBLOCK

@@ -12,7 +12,8 @@ const char *cb_exit_text(int code)
         case CB_EXIT_NO_OPENGL:
             return "no OpenGL 3.3: check the graphics driver";
         case CB_EXIT_MISSING_FILES:
-            return "game files missing: run from the CBLOCK folder";
+            return "game files missing: run from the CBLOCK folder, "
+                   "or install it again";
         case CB_EXIT_BAD_GRAPHICS:
             return "a shader or picture would not load: see the lines above";
         case CB_EXIT_NO_MEMORY:

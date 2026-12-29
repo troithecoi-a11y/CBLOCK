@@ -155,6 +155,7 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     int i;
     XSetWindowAttributes swa;
     XSizeHints hints;
+    XClassHint names;
     int count;
     int screen;
     int x;
@@ -236,6 +237,10 @@ cb_window *cb_window_init(const cb_window_config *cfg)
     hints.y = y;
     XSetWMNormalHints(win->dpy, win->handle, &hints);
     XStoreName(win->dpy, win->handle, title);
+    /* Matches the installed menu entry, so the taskbar shows its icon */
+    names.res_name  = (char *)"cblock";
+    names.res_class = (char *)"CBLOCK";
+    XSetClassHint(win->dpy, win->handle, &names);
     win->wm_delete = XInternAtom(win->dpy, "WM_DELETE_WINDOW", False);
     win->wm_state  = XInternAtom(win->dpy, "_NET_WM_STATE", False);
     win->wm_hidden = XInternAtom(win->dpy, "_NET_WM_STATE_HIDDEN", False);
