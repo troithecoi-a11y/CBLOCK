@@ -79,10 +79,10 @@ static cb_bool cb_slot_is_empty(const char *path)
 
 cb_slot_result cb_world_open_slot(cb_world *world, const char *path,
                                   cb_bool force_new, u32 seed,
-                                  cb_vec3 *out_spawn)
+                                  cb_vec3 *out_spawn, cb_hotbar *out_hotbar)
 {
     if (!force_new) {
-        if (cb_world_load(world, out_spawn, path)) {
+        if (cb_world_load(world, out_spawn, out_hotbar, path)) {
             return CB_SLOT_LOADED;
         }
         if (!cb_slot_is_empty(path)) {
@@ -92,24 +92,28 @@ cb_slot_result cb_world_open_slot(cb_world *world, const char *path,
     world->seed = seed;
     cb_worldgen_generate(world);
     *out_spawn = cb_find_spawn_point(world);
-    return cb_world_save(world, *out_spawn, path) ? CB_SLOT_CREATED
-                                                  : CB_SLOT_CREATED_UNSAVED;
+    cb_hotbar_init(out_hotbar);
+    return cb_world_save(world, *out_spawn, out_hotbar, path)
+               ? CB_SLOT_CREATED
+               : CB_SLOT_CREATED_UNSAVED;
 }
 
-cb_bool cb_slot_save(const cb_world *world, cb_vec3 pos, const char *path,
-                     s32 slot, s32 *playing_slot)
+cb_bool cb_slot_save(const cb_world *world, cb_vec3 pos,
+                     const cb_hotbar *hotbar, const char *path, s32 slot,
+                     s32 *playing_slot)
 {
-    if (!cb_world_save(world, pos, path)) {
+    if (!cb_world_save(world, pos, hotbar, path)) {
         return CB_FALSE;
     }
     *playing_slot = slot;
     return CB_TRUE;
 }
 
-cb_bool cb_slot_quit(const cb_world *world, cb_vec3 pos, const char *path,
+cb_bool cb_slot_quit(const cb_world *world, cb_vec3 pos,
+                     const cb_hotbar *hotbar, const char *path,
                      cb_bool *warned, cb_bool *saved)
 {
-    *saved = cb_world_save(world, pos, path);
+    *saved = cb_world_save(world, pos, hotbar, path);
     if (*saved || *warned) {
         return CB_TRUE;
     }

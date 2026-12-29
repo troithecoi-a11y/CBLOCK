@@ -6,6 +6,7 @@
 #include "core/types.h"
 #include "gfx/camera.h"
 #include "gfx/hud.h"
+#include "world/hotbar.h"
 #include "world/raycast.h"
 #include "world/world.h"
 
@@ -31,8 +32,7 @@ typedef struct cb_player {
     cb_bool   on_ground;
     cb_bool   in_water;
     f32       step_timer;
-    u8        hotbar[CB_HOTBAR_SLOTS];
-    s32       active_slot;
+    cb_hotbar hotbar;
 } cb_player;
 
 void           cb_player_init(cb_player *p, cb_vec3 spawn_pos);

@@ -245,13 +245,8 @@ void cb_player_init(cb_player *p, cb_vec3 spawn_pos)
     p->on_ground   = CB_FALSE;
     p->in_water    = CB_FALSE;
     p->step_timer  = 0.0f;
-    p->active_slot = 0;
 
-    p->hotbar[0] = (u8)CB_BLOCK_STONE;
-    p->hotbar[1] = (u8)CB_BLOCK_COBBLESTONE;
-    p->hotbar[2] = (u8)CB_BLOCK_PLANKS;
-    p->hotbar[3] = (u8)CB_BLOCK_BRICK;
-    p->hotbar[4] = (u8)CB_BLOCK_GLASS;
+    cb_hotbar_init(&p->hotbar);
 
     cb_player_mirror_floats(p);
     cb_camera_init(&p->camera,
@@ -526,11 +521,11 @@ cb_bool cb_player_place_block(const cb_player *p, cb_world *world, const cb_rayc
     if (!p || !world || !hit || !hit->hit) {
         return CB_FALSE;
     }
-    if (p->active_slot < 0 || p->active_slot >= CB_HOTBAR_SLOTS) {
+    if (p->hotbar.active < 0 || p->hotbar.active >= CB_HOTBAR_SLOTS) {
         return CB_FALSE;
     }
 
-    block_id = p->hotbar[p->active_slot];
+    block_id = p->hotbar.blocks[p->hotbar.active];
     if (block_id == (u8)CB_BLOCK_AIR) {
         return CB_FALSE;
     }
@@ -576,11 +571,11 @@ void cb_player_handle_hotbar_input(cb_player *p)
     if (step != 0) {
         s32 next;
 
-        next = (p->active_slot + step) % CB_HOTBAR_SLOTS;
+        next = (p->hotbar.active + step) % CB_HOTBAR_SLOTS;
         if (next < 0) {
             next += CB_HOTBAR_SLOTS;
         }
-        p->active_slot = next;
+        p->hotbar.active = next;
         cb_audio_play(CB_SFX_MENU_MOVE);
     }
 }
