@@ -59,6 +59,8 @@ Other controllers are not recognised yet, or may have buttons swapped. On macOS,
 
 Download the package for your computer from [Releases](https://github.com/troithecoi-a11y/CBLOCK/releases).
 
+> **At this time, this release has only been tested on a Mac.** The Linux package has not been played yet.
+
 **Mac with Apple silicon:** open the `.dmg` and drag CBLOCK onto Applications. The first time you open it, macOS says it cannot check the app, because it is not signed with a paid Apple developer account. Choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 **Debian 12 or later, Ubuntu 22.04 or later, Zorin OS and similar (64-bit Intel or AMD):** install the `.deb`, then open CBLOCK from your applications menu:

@@ -2,6 +2,8 @@ The first release of CBLOCK, a Minecraft Classic style block-building game writt
 
 **You need a game controller.** There are no keyboard or mouse controls.
 
+> **At this time, this release has only been tested on a Mac.** The Linux package has not been played yet.
+
 | System | Download | Controller |
 | --- | --- | --- |
 | Mac with Apple silicon, macOS 11 or later | `CBLOCK-0.1.0-mac-arm64.dmg` | PlayStation 3 |
