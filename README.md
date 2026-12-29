@@ -210,7 +210,7 @@ The Makefile does not track header files, and does not notice changed compiler f
 
 ### Releasing
 
-Set the version in [`include/core/version.h`](include/core/version.h) and update [`packaging/RELEASE_NOTES.md`](packaging/RELEASE_NOTES.md). Once that is on `main`, push a tag with the same number, such as `v0.1.0`. GitHub builds both packages, tries them, and publishes the release. Every pull request builds them too, under **Checks → Packages**.
+Set the version in [`include/core/version.h`](include/core/version.h) and update [`packaging/RELEASE_NOTES.md`](packaging/RELEASE_NOTES.md). Once that is on `main`, push a tag with the same number, such as `v0.1.0`, or publish a release with that new tag on GitHub's website. GitHub builds both packages, tries them, and adds them to the release. Every pull request builds them too, under **Checks → Packages**.
 
 ### Exit codes
 
